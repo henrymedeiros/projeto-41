@@ -1,13 +1,16 @@
-import { Banknote, Coins, DollarSign, Landmark, PiggyBank, Plus, Save, Tag, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeftRight, Banknote, Coins, DollarSign, Landmark, PiggyBank, Plus, Save, Tag, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Drawer, useConfirm } from "../components/dialog.js";
+import { ChoiceDialog, Drawer, useConfirm } from "../components/dialog.js";
+import type { Choice } from "../components/dialog.js";
+import { TransferModal } from "../components/TransferModal.js";
+import type { TransferPrefill } from "../components/TransferModal.js";
 import { AssetIcon, Button, Card, Field, IconButton, MiniStat, MoneyInput, NumberInput, SectionHeading, Segmented } from "../components/ui.js";
 import { api } from "../lib/api.js";
 import { currency as fmtCurrency, money, percent, privateText, valuesMasked } from "../lib/format.js";
 import { institutionIconUrl } from "../lib/icons.js";
 import { useToast } from "../lib/toast.js";
-import type { AllocationTarget, ManualPosition, MonthlyIncome } from "../lib/types.js";
+import type { AllocationTarget, ManualPosition, MonthlyIncome, PositionChange, ReturnBase } from "../lib/types.js";
 
 type Group = { id: string; label: string; icon: typeof Banknote; hint: string; tracksInvested: boolean };
 type YieldType = ManualPosition["yieldType"];
@@ -55,6 +58,35 @@ function shownPosition(position: ManualPosition) {
   };
 }
 
+// O que uma mudança de valor representa: só rendimento/perda conta na rentabilidade.
+const raiseChoices: Choice<PositionChange>[] = [
+  { value: "return", label: "Rendimento", description: "A posição rendeu. Conta na rentabilidade." },
+  { value: "flow", label: "Aporte", description: "Entrou dinheiro novo. Vira um aporte e fica fora da rentabilidade." },
+  { value: "transfer", label: "Transferência", description: "Veio de outra posição: você escolhe qual e as duas são atualizadas juntas." }
+];
+const dropChoices: Choice<PositionChange>[] = [
+  { value: "return", label: "Perda", description: "A posição desvalorizou. Conta na rentabilidade." },
+  { value: "flow", label: "Resgate", description: "O dinheiro saiu da carteira. Vira um resgate e fica fora da rentabilidade." },
+  { value: "transfer", label: "Transferência", description: "Foi para outra posição: você escolhe qual e as duas são atualizadas juntas." }
+];
+const createChoices: Choice<PositionChange>[] = [
+  { value: "flow", label: "Aporte", description: "É dinheiro novo. Vira um aporte e fica fora da rentabilidade." },
+  { value: "transfer", label: "Transferência", description: "Saiu de outra posição: você escolhe qual e ela é atualizada junto." },
+  { value: "base", label: "Já existia", description: "Faltou no cadastro: o valor entra na base da rentabilidade." }
+];
+const deleteChoices = (manualBase: boolean): Choice<PositionChange>[] => [
+  { value: "flow", label: "Resgate", description: "O dinheiro saiu da carteira. Vira um resgate e fica fora da rentabilidade." },
+  { value: "transfer", label: "Transferência", description: "Foi para outra posição: você escolhe qual e o saldo vai para ela." },
+  { value: "return", label: "Perda", description: "O dinheiro se perdeu. Conta na rentabilidade." },
+  {
+    value: "base",
+    label: "Cadastro errado",
+    description: manualBase
+      ? "A posição não existia: o valor sai da base da rentabilidade."
+      : "A posição não existia. Nada é registrado."
+  }
+];
+
 /** "100% CDI", "12% a.a." ou "" quando a posição não rende. */
 function yieldLabel(position: Pick<ManualPosition, "yieldType" | "yieldRate">) {
   if (position.yieldType === "cdi") return `${rateNumber.format(position.yieldRate * 100)}% CDI`;
@@ -65,16 +97,24 @@ function yieldLabel(position: Pick<ManualPosition, "yieldType" | "yieldRate">) {
 export function PositionsPage({
   income,
   usdBrl,
+  returnBase,
+  askReasons,
   onChanged
 }: {
   income?: MonthlyIncome;
   usdBrl: number;
+  returnBase: ReturnBase | null;
+  /** false = modo simples: nada é perguntado e toda mudança conta como rendimento */
+  askReasons: boolean;
   onChanged: () => Promise<void>;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [positions, setPositions] = useState<ManualPosition[]>([]);
   const [editing, setEditing] = useState<Partial<ManualPosition> | null>(null);
+  const [deleting, setDeleting] = useState<ManualPosition | null>(null);
+  // transferência aberta pelo botão do topo ou ao excluir uma posição (`then` roda depois dela)
+  const [transfer, setTransfer] = useState<{ prefill: TransferPrefill; then?: () => Promise<void> } | null>(null);
   const [customCategories, setCustomCategories] = useState<AllocationTarget[]>([]);
 
   const load = useCallback(() => api<ManualPosition[]>("/positions").then(setPositions), []);
@@ -115,22 +155,44 @@ export function PositionsPage({
   const totalBrl = positions.reduce((sum, position) => sum + toBrl(position), 0);
   const openNew = (category: string) => setEditing({ category, currency: defaultCurrency(category) });
 
+  // Com saldo, excluir pergunta o que houve com o dinheiro; sem saldo (ou no modo simples), basta confirmar.
   async function remove(position: ManualPosition) {
+    if (askReasons && position.currentValue > 0) {
+      setDeleting(position);
+      return;
+    }
     const ok = await confirm({
       title: "Excluir posição",
       message: `Remover "${positionTitle(position)}"?`,
       tone: "danger",
       confirmLabel: "Excluir"
     });
-    if (!ok) return;
-    await api(`/positions/${position.id}`, { method: "DELETE" });
-    await Promise.all([load(), onChanged()]);
-    toast.notify("Posição excluída");
+    if (ok) await deletePosition(position);
+  }
+
+  async function deletePosition(position: ManualPosition, change?: PositionChange) {
+    try {
+      await api(`/positions/${position.id}${change ? `?change=${change}` : ""}`, { method: "DELETE" });
+      setDeleting(null);
+      setEditing(null);
+      await Promise.all([load(), onChanged()]);
+      toast.notify(change === "flow" ? "Posição excluída e resgate registrado" : "Posição excluída");
+    } catch (error) {
+      toast.notify(error instanceof Error ? error.message : "Falha ao excluir a posição", "error");
+    }
   }
 
   return (
     <div className="positions">
       <SectionHeading title="Posições" subtitle="Contas e aplicações atualizadas por você">
+        <Button
+          variant="ghost"
+          icon={ArrowLeftRight}
+          disabled={positions.length < 2}
+          onClick={() => setTransfer({ prefill: {} })}
+        >
+          Transferir
+        </Button>
         <Button icon={Plus} onClick={() => setEditing({})}>
           Nova posição
         </Button>
@@ -240,14 +302,62 @@ export function PositionsPage({
           groups={groups}
           institutions={institutions}
           initial={editing}
+          positions={positions}
           cdiAnnual={income?.cdiAnnual ?? null}
           usdBrl={usdBrl}
+          manualBase={Boolean(returnBase?.manual)}
+          askReasons={askReasons}
           onClose={() => setEditing(null)}
           onDelete={editing.id ? () => remove(editing as ManualPosition) : undefined}
-          onSaved={async () => {
+          onSaved={async (change) => {
             setEditing(null);
             await Promise.all([load(), onChanged()]);
-            toast.notify("Posição salva");
+            toast.notify(
+              change === "flow"
+                ? "Posição salva e movimentação registrada"
+                : change === "transfer"
+                  ? "Posição salva e transferência feita"
+                  : "Posição salva"
+            );
+          }}
+        />
+      )}
+
+      {deleting && (
+        <ChoiceDialog
+          title={`Excluir "${positionTitle(deleting)}"`}
+          message={`O que aconteceu com os ${fmtCurrency(deleting.currentValue, deleting.currency)} desta posição?`}
+          choices={deleteChoices(Boolean(returnBase?.manual))}
+          onChoose={(change) => {
+            if (change !== "transfer") return void deletePosition(deleting, change);
+            // o saldo inteiro vai para outra posição; depois, a posição (já zerada) é excluída
+            setDeleting(null);
+            setTransfer({
+              prefill: {
+                fromId: deleting.id,
+                amount: deleting.currentValue,
+                currency: deleting.currency,
+                lock: "from",
+                lockAmount: true
+              },
+              then: () => deletePosition(deleting)
+            });
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+
+      {transfer && (
+        <TransferModal
+          positions={positions}
+          prefill={transfer.prefill}
+          usdBrl={usdBrl}
+          onClose={() => setTransfer(null)}
+          onDone={async () => {
+            setTransfer(null);
+            if (transfer.then) return transfer.then();
+            await Promise.all([load(), onChanged()]);
+            toast.notify("Transferência feita");
           }}
         />
       )}
@@ -273,8 +383,11 @@ function PositionDrawer({
   groups,
   institutions,
   initial,
+  positions,
   cdiAnnual,
   usdBrl,
+  manualBase,
+  askReasons,
   onClose,
   onSaved,
   onDelete
@@ -282,10 +395,14 @@ function PositionDrawer({
   groups: Group[];
   institutions: string[];
   initial: Partial<ManualPosition>;
+  positions: ManualPosition[];
   cdiAnnual: number | null;
   usdBrl: number;
+  /** com base manual, uma posição nova pergunta de onde veio o dinheiro */
+  manualBase: boolean;
+  askReasons: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (change?: PositionChange) => void;
   onDelete?: () => void;
 }) {
   const toast = useToast();
@@ -308,6 +425,20 @@ function PositionDrawer({
   );
   const [touched, setTouched] = useState({ currency: false, yield: false });
   const [saving, setSaving] = useState(false);
+  // salvamento à espera da resposta "o que foi essa mudança?"
+  const [asking, setAsking] = useState<{
+    payload: object;
+    title: string;
+    message: string;
+    choices: Choice<PositionChange>[];
+  } | null>(null);
+  const createdId = useRef<number | undefined>(undefined);
+  // "Transferência": a mudança de valor vira uma transferência com outra posição
+  const [transferring, setTransferring] = useState<{
+    payload: Record<string, unknown>;
+    prefill: TransferPrefill;
+    positions: ManualPosition[];
+  } | null>(null);
 
   const showInvested = tracksInvested(groups, category);
   const symbol = currencyCode === "USD" ? "US$" : "R$";
@@ -350,24 +481,97 @@ function PositionDrawer({
       toast.notify(yieldType === "cdi" ? "Informe o % do CDI" : "Informe a taxa ao ano", "error");
       return;
     }
+    const payload = {
+      category,
+      name: name.trim(),
+      institution: institution.trim() || undefined,
+      invested: showInvested ? toNumber(invested) || 0 : 0,
+      currentValue: toNumber(currentValue) || 0,
+      currency: currencyCode,
+      notes: initial.notes ?? "",
+      yieldType,
+      yieldRate: rate
+    };
+    const question = changeQuestion(payload.currentValue);
+    if (question) setAsking({ payload, ...question });
+    else await save(payload);
+  }
+
+  // Mudou o patrimônio? Pergunta o motivo, para a rentabilidade não contar aporte como ganho.
+  function changeQuestion(nextValue: number) {
+    if (!askReasons) return null;
+    const toBrl = (value: number, code: "BRL" | "USD") => value * (code === "USD" ? usdBrl : 1);
+    if (isNew) {
+      if (!manualBase || !(nextValue > 0)) return null;
+      return {
+        title: "De onde veio esse dinheiro?",
+        message: `A posição nova soma ${fmtCurrency(nextValue, currencyCode)} ao patrimônio.`,
+        choices: createChoices
+      };
+    }
+    const before = initial.currentValue ?? 0;
+    const beforeCode = initial.currency ?? currencyCode;
+    const deltaBrl = toBrl(nextValue, currencyCode) - toBrl(before, beforeCode);
+    if (Math.abs(deltaBrl) < 0.005) return null;
+    // na mesma moeda, a diferença aparece nela; trocando de moeda, em reais
+    const shown =
+      beforeCode === currencyCode ? fmtCurrency(Math.abs(nextValue - before), currencyCode) : money(Math.abs(deltaBrl));
+    // trocando a moeda junto, a diferença não é um valor transferível
+    const choices = (deltaBrl > 0 ? raiseChoices : dropChoices).filter(
+      (choice) => choice.value !== "transfer" || beforeCode === currencyCode
+    );
+    return deltaBrl > 0
+      ? { title: `O valor subiu ${shown}`, message: "O que foi esse aumento?", choices }
+      : { title: `O valor caiu ${shown}`, message: "O que foi essa queda?", choices };
+  }
+
+  // A posição é salva com o valor de antes (e as outras mudanças do formulário); a diferença
+  // vem pela transferência, que atualiza as duas posições juntas.
+  function startTransfer(payload: Record<string, unknown>) {
+    const nextValue = Number(payload.currentValue) || 0;
+    setAsking(null);
+    if (isNew) {
+      // a posição nova ainda não existe: entra na lista como destino provisório (id -1)
+      const draft = { ...(payload as unknown as ManualPosition), id: -1, currentValue: 0 };
+      setTransferring({
+        payload: { ...payload, currentValue: 0, invested: 0 },
+        prefill: { toId: -1, amount: nextValue, currency: currencyCode, lock: "to", lockAmount: true },
+        positions: [...positions, draft]
+      });
+      return;
+    }
+    const before = initial.currentValue ?? 0;
+    const side = nextValue < before ? { fromId: initial.id, lock: "from" as const } : { toId: initial.id, lock: "to" as const };
+    setTransferring({
+      payload: { ...payload, currentValue: before, invested: initial.invested ?? 0 },
+      prefill: { ...side, amount: Math.abs(nextValue - before), currency: currencyCode, lockAmount: true },
+      positions
+    });
+  }
+
+  /**
+   * Salva sem fechar (antes da transferência) e devolve o id da posição. Uma posição nova
+   * criada numa tentativa que falhou na transferência é reaproveitada, não duplicada.
+   */
+  async function persist(payload: object) {
+    const id = initial.id ?? createdId.current;
+    const response = await api<{ id?: number }>(id ? `/positions/${id}` : "/positions", {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(payload)
+    });
+    createdId.current = id ?? response.id;
+    return createdId.current;
+  }
+
+  async function save(payload: object, change?: PositionChange) {
     setSaving(true);
     try {
-      const payload = {
-        category,
-        name: name.trim(),
-        institution: institution.trim() || undefined,
-        invested: showInvested ? toNumber(invested) || 0 : 0,
-        currentValue: toNumber(currentValue) || 0,
-        currency: currencyCode,
-        notes: initial.notes ?? "",
-        yieldType,
-        yieldRate: rate
-      };
       await api(initial.id ? `/positions/${initial.id}` : "/positions", {
         method: initial.id ? "PUT" : "POST",
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, change })
       });
-      onSaved();
+      setAsking(null);
+      onSaved(change);
     } catch (error) {
       toast.notify(error instanceof Error ? error.message : "Falha ao salvar a posição", "error");
     } finally {
@@ -511,6 +715,28 @@ function PositionDrawer({
           )}
         </div>
       </form>
+      {asking && (
+        <ChoiceDialog
+          title={asking.title}
+          message={asking.message}
+          choices={asking.choices}
+          busy={saving}
+          onChoose={(change) =>
+            change === "transfer" ? startTransfer(asking.payload as Record<string, unknown>) : void save(asking.payload, change)
+          }
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {transferring && (
+        <TransferModal
+          positions={transferring.positions}
+          prefill={transferring.prefill}
+          usdBrl={usdBrl}
+          before={() => persist(transferring.payload)}
+          onClose={() => setTransferring(null)}
+          onDone={() => onSaved("transfer")}
+        />
+      )}
     </Drawer>
   );
 }

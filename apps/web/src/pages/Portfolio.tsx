@@ -24,7 +24,7 @@ import { api } from "../lib/api.js";
 import { currency as fmtCurrency, currencyRaw, decimal, longDate, money, percent } from "../lib/format.js";
 import { portfolioIconUrl } from "../lib/icons.js";
 import { useToast } from "../lib/toast.js";
-import type { Asset, CryptoSearchResult, Operation } from "../lib/types.js";
+import type { Asset, CryptoSearchResult, ManualPosition, Operation, ReturnBase } from "../lib/types.js";
 
 type SortKey = "asset" | "quantity" | "averagePrice" | "price" | "marketValueBrl" | "totalReturn";
 
@@ -35,6 +35,8 @@ export function PortfolioPage({
   assets,
   investableTotal,
   usdBrl = 0,
+  returnBase = null,
+  askReasons = true,
   onChanged
 }: {
   title: string;
@@ -43,6 +45,9 @@ export function PortfolioPage({
   assets: Asset[];
   investableTotal: number;
   usdBrl?: number;
+  returnBase?: ReturnBase | null;
+  /** false = modo simples: a operação não pergunta de onde veio o dinheiro */
+  askReasons?: boolean;
   onChanged: () => Promise<void>;
 }) {
   const toast = useToast();
@@ -307,6 +312,8 @@ export function PortfolioPage({
           portfolio={portfolio}
           initial={editing}
           usdBrl={usdBrl}
+          returnBase={returnBase}
+          askReasons={askReasons}
           onClose={() => { setDrawer(false); setEditing(null); }}
           onSaved={async () => {
             setDrawer(false);
@@ -324,12 +331,16 @@ function OperationDrawer({
   portfolio,
   initial,
   usdBrl,
+  returnBase,
+  askReasons,
   onClose,
   onSaved
 }: {
   portfolio: "crypto" | "b3";
   initial: Operation | null;
   usdBrl: number;
+  returnBase: ReturnBase | null;
+  askReasons: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -364,6 +375,15 @@ function OperationDrawer({
   const solved = recent[2] as TradeField;
   const [saving, setSaving] = useState(false);
   const [quoting, setQuoting] = useState(false);
+  // De onde veio o dinheiro da compra (ou para onde foi o da venda): "external", "swap" ou
+  // "position:<id>". Só numa operação nova a partir da base da rentabilidade: as anteriores
+  // já estão no patrimônio da base.
+  const [funding, setFunding] = useState("");
+  const [positions, setPositions] = useState<ManualPosition[]>([]);
+  const asksFunding = askReasons && !initial && returnBase !== null && date >= returnBase.date;
+  useEffect(() => {
+    if (asksFunding) void api<ManualPosition[]>("/positions").then(setPositions);
+  }, [asksFunding]);
 
   function editField(field: TradeField, raw: string) {
     const next = { ...fields, [field]: raw };
@@ -417,6 +437,10 @@ function OperationDrawer({
       toast.notify("Preencha ao menos dois dos três valores", "error");
       return;
     }
+    if (asksFunding && !funding) {
+      toast.notify(type === "buy" ? "Diga de onde veio o dinheiro" : "Diga para onde foi o dinheiro", "error");
+      return;
+    }
     // Operação digitada em BRL é convertida para USD antes de gravar.
     if (isCrypto && entryCurrency === "BRL") {
       if (!(usdBrl > 0)) {
@@ -442,7 +466,8 @@ function OperationDrawer({
         total,
         currency: storedCode,
         notes: initial?.notes ?? "",
-        ...(isCrypto && slug ? { slug, name: assetName } : {})
+        ...(isCrypto && slug ? { slug, name: assetName } : {}),
+        ...(asksFunding ? { funding: fundingPayload(funding) } : {})
       };
       await api(initial ? `/operations/${initial.id}` : "/operations", {
         method: initial ? "PUT" : "POST",
@@ -586,6 +611,29 @@ function OperationDrawer({
             <span>Descontar taxa Binance (0,1%)</span>
           </label>
         )}
+        {asksFunding && (
+          <Field
+            label={type === "buy" ? "De onde veio o dinheiro" : "Para onde foi o dinheiro"}
+            hint={fundingHint(type, funding, positions)}
+          >
+            <select value={funding} required onChange={(event) => setFunding(event.target.value)}>
+              <option value="" disabled>
+                Escolha…
+              </option>
+              <option value="external">{type === "buy" ? "Dinheiro novo (aporte)" : "Saiu da carteira (resgate)"}</option>
+              {positions.length > 0 && (
+                <optgroup label={type === "buy" ? "Saiu de uma posição" : "Foi para uma posição"}>
+                  {positions.map((position) => (
+                    <option key={position.id} value={`position:${position.id}`}>
+                      {position.name || position.institution} · {fmtCurrency(position.currentValue, position.currency)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <option value="swap">{type === "buy" ? "Venda de outro ativo (troca)" : "Compra de outro ativo (troca)"}</option>
+            </select>
+          </Field>
+        )}
         <div className="op-preview">
           <div>
             <span>{type === "buy" ? "Você recebe" : "Você vende"}</span>
@@ -605,6 +653,24 @@ function OperationDrawer({
       </form>
     </Drawer>
   );
+}
+
+function fundingPayload(value: string) {
+  if (value.startsWith("position:")) return { kind: "position", positionId: Number(value.slice("position:".length)) };
+  return { kind: value };
+}
+
+function fundingHint(type: "buy" | "sell", value: string, positions: ManualPosition[]) {
+  if (value === "external") {
+    return type === "buy" ? "Vira um aporte: não conta na rentabilidade." : "Vira um resgate: não conta na rentabilidade.";
+  }
+  if (value === "swap") return "Nada é registrado: o dinheiro só trocou de ativo.";
+  const position = positions.find((item) => `position:${item.id}` === value);
+  if (position) {
+    const title = position.name || position.institution;
+    return type === "buy" ? `O valor sai do saldo de ${title}.` : `O valor entra no saldo de ${title}.`;
+  }
+  return "Assim a rentabilidade não conta dinheiro novo como ganho.";
 }
 
 type TradeField = "qty" | "unit" | "total";

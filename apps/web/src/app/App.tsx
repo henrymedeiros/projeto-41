@@ -1,6 +1,6 @@
 import {
+  ArrowLeftRight,
   BriefcaseBusiness,
-  CalendarDays,
   ChartNoAxesCombined,
   Coins,
   Eye,
@@ -10,6 +10,7 @@ import {
   Menu,
   Moon,
   RefreshCw,
+  Settings,
   ShieldCheck,
   Sun,
   Target,
@@ -19,12 +20,13 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
 import { AllocationPage } from "../pages/Allocation.js";
-import { ContributionsPage } from "../pages/Contributions.js";
 import { DashboardPage } from "../pages/Dashboard.js";
 import { HistoryPage } from "../pages/History.js";
+import { MovementsPage } from "../pages/Movements.js";
 import { PlanningPage } from "../pages/Planning.js";
 import { PortfolioPage } from "../pages/Portfolio.js";
 import { PositionsPage } from "../pages/Positions.js";
+import { SettingsPage } from "../pages/Settings.js";
 import { Loading } from "../components/ui.js";
 import { Ticker, TickerSettings } from "../components/ticker.js";
 import type { TickerCandidate } from "../components/ticker.js";
@@ -34,17 +36,18 @@ import { portfolioIconUrl } from "../lib/icons.js";
 import { usePrivacy } from "../lib/privacy.js";
 import { useTheme } from "../lib/theme.js";
 import { useToast } from "../lib/toast.js";
-import type { Dashboard } from "../lib/types.js";
+import type { Dashboard, Preferences } from "../lib/types.js";
 
 type Page =
   | "dashboard"
   | "crypto"
   | "b3"
   | "positions"
-  | "contributions"
+  | "movements"
   | "planning"
   | "allocation"
-  | "history";
+  | "history"
+  | "settings";
 
 type NavItem = { id: Page; label: string; icon: ComponentType<{ size?: number | string }> };
 
@@ -64,11 +67,15 @@ const nav: { group: string; items: NavItem[] }[] = [
   {
     group: "Análises",
     items: [
-      { id: "contributions", label: "Aportes", icon: CalendarDays },
+      { id: "movements", label: "Movimentações", icon: ArrowLeftRight },
       { id: "planning", label: "Planejamento", icon: ChartNoAxesCombined },
       { id: "allocation", label: "Alocação", icon: Target },
       { id: "history", label: "Histórico", icon: History }
     ]
+  },
+  {
+    group: "Sistema",
+    items: [{ id: "settings", label: "Configurações", icon: Settings }]
   }
 ];
 
@@ -101,6 +108,14 @@ export function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tickerHidden, setTickerHidden] = useState<Set<string>>(readTickerHidden);
   const [tickerOpen, setTickerOpen] = useState(false);
+  // sem resposta da API, fica o padrão: perguntar o motivo das mudanças
+  const [preferences, setPreferences] = useState<Preferences>({ askReasons: true });
+
+  useEffect(() => {
+    void api<Preferences>("/preferences")
+      .then((loaded) => setPreferences({ askReasons: loaded.askReasons ?? true }))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     window.localStorage.setItem(TICKER_HIDDEN_KEY, JSON.stringify([...tickerHidden]));
@@ -306,6 +321,8 @@ export function App() {
                 assets={dashboard?.portfolios.crypto ?? []}
                 investableTotal={dashboard ? dashboard.totalBrl - dashboard.reserveBrl : 0}
                 usdBrl={dashboard?.usdBrl ?? 0}
+                returnBase={dashboard?.returnBase ?? null}
+                askReasons={preferences.askReasons}
                 onChanged={loadDashboard}
               />
             )}
@@ -316,16 +333,32 @@ export function App() {
                 portfolio="b3"
                 assets={dashboard?.portfolios.b3 ?? []}
                 investableTotal={dashboard ? dashboard.totalBrl - dashboard.reserveBrl : 0}
+                returnBase={dashboard?.returnBase ?? null}
+                askReasons={preferences.askReasons}
                 onChanged={loadDashboard}
               />
             )}
             {page === "positions" && (
-              <PositionsPage income={dashboard?.monthlyIncome} usdBrl={dashboard?.usdBrl ?? 0} onChanged={loadDashboard} />
+              <PositionsPage
+                income={dashboard?.monthlyIncome}
+                usdBrl={dashboard?.usdBrl ?? 0}
+                returnBase={dashboard?.returnBase ?? null}
+                askReasons={preferences.askReasons}
+                onChanged={loadDashboard}
+              />
             )}
-            {page === "contributions" && <ContributionsPage />}
+            {page === "movements" && (
+              <MovementsPage
+                returnBase={dashboard?.returnBase ?? null}
+                askReasons={preferences.askReasons}
+                totalBrl={dashboard?.totalBrl ?? 0}
+                onChanged={loadDashboard}
+              />
+            )}
             {page === "planning" && <PlanningPage />}
             {page === "allocation" && dashboard && <AllocationPage dashboard={dashboard} />}
             {page === "history" && <HistoryPage history={dashboard?.history ?? []} />}
+            {page === "settings" && <SettingsPage preferences={preferences} onChanged={setPreferences} />}
           </div>
         )}
       </main>

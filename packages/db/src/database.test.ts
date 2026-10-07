@@ -123,6 +123,24 @@ describe("database", () => {
     ]);
   });
 
+  it("keeps existing contributions as contributions without position when movements arrive", () => {
+    temporaryDirectory = mkdtempSync(join(tmpdir(), "projeto41-db-"));
+    const databasePath = join(temporaryDirectory, "portfolio.sqlite");
+    db = createDatabase(databasePath);
+    db.raw.exec(`DROP TABLE contributions;
+      CREATE TABLE contributions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, amount REAL NOT NULL, notes TEXT);
+      INSERT INTO contributions (date, amount, notes) VALUES ('2026-02-01', 500, 'Salário');`);
+    db.close();
+
+    db = createDatabase(databasePath);
+    db.contributions.create({ date: "2026-03-01", kind: "withdrawal", amount: 100, positionId: 7, createdAt: "2026-03-01T10:00:00.000Z" });
+
+    expect(db.contributions.list()).toEqual([
+      { id: 1, date: "2026-02-01", kind: "contribution", amount: 500, positionId: null, notes: "Salário", createdAt: null },
+      { id: 2, date: "2026-03-01", kind: "withdrawal", amount: 100, positionId: 7, notes: null, createdAt: "2026-03-01T10:00:00.000Z" }
+    ]);
+  });
+
   it("stores operations and enforces one snapshot per date", () => {
     db = createDatabase(":memory:");
     db.operations.create({

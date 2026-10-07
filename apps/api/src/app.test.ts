@@ -577,3 +577,221 @@ describe("position name or institution", () => {
     await app.close();
   });
 });
+
+describe("movements", () => {
+  const priceService = { runAll: async () => [] };
+  const setUsdBrl = (database: AppDatabase) =>
+    database.prices.upsert({ symbol: "USDBRL", currency: "BRL", price: 5, provider: "test", marketTime: null, fetchedAt: "2026-10-01T00:00:00Z", error: null });
+  const fixedIncome = { category: "fixed_income", name: "CDB", invested: 1000, currentValue: 1200, currency: "BRL" } as const;
+
+  it("adds a contribution to its position and takes a withdrawal out, keeping the gain %", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService });
+    const id = db.positions.upsert(fixedIncome);
+
+    const contribution = await app.inject({
+      method: "POST",
+      url: "/api/contributions",
+      payload: { date: "2026-10-01", kind: "contribution", amount: 300, positionId: id }
+    });
+    expect(contribution.statusCode).toBe(201);
+    expect(db.positions.get(id)).toMatchObject({ currentValue: 1500, invested: 1300 });
+
+    await app.inject({
+      method: "POST",
+      url: "/api/contributions",
+      payload: { date: "2026-10-02", kind: "withdrawal", amount: 750, positionId: id }
+    });
+    expect(db.positions.get(id)).toMatchObject({ currentValue: 750, invested: 650 });
+    expect(db.contributions.list()).toMatchObject([
+      { kind: "contribution", amount: 300, positionId: id },
+      { kind: "withdrawal", amount: 750, positionId: id }
+    ]);
+    await app.close();
+  });
+
+  it("converts a USD amount and refuses a withdrawal bigger than the balance", async () => {
+    db = createDatabase(":memory:");
+    setUsdBrl(db);
+    const app = buildApp({ db, priceService });
+    const wise = db.positions.upsert({ category: "dollar", name: "Wise", currentValue: 100, currency: "USD" });
+
+    await app.inject({
+      method: "POST",
+      url: "/api/contributions",
+      payload: { date: "2026-10-01", kind: "contribution", amount: 50, currency: "USD", positionId: wise }
+    });
+    const tooMuch = await app.inject({
+      method: "POST",
+      url: "/api/contributions",
+      payload: { date: "2026-10-01", kind: "withdrawal", amount: 1000, currency: "USD", positionId: wise }
+    });
+
+    expect(db.positions.get(wise)?.currentValue).toBe(150);
+    expect(db.contributions.list()).toMatchObject([{ amount: 250 }]);
+    expect(tooMuch.statusCode).toBe(400);
+    expect(tooMuch.json().error).toContain("maior que o saldo");
+    await app.close();
+  });
+
+  it("records a position edit as a contribution or withdrawal only when told so", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService, timezone: "UTC" });
+    const id = db.positions.upsert({ category: "reserve", name: "Reserva", currentValue: 35_000, currency: "BRL" });
+    const edit = (currentValue: number, change?: string) =>
+      app.inject({
+        method: "PUT",
+        url: `/api/positions/${id}`,
+        payload: { category: "reserve", name: "Reserva", currentValue, currency: "BRL", change }
+      });
+
+    await edit(36_000, "return");
+    await edit(18_000, "flow");
+    await edit(20_000, "transfer");
+
+    expect(db.contributions.list()).toMatchObject([
+      { kind: "withdrawal", amount: 18_000, positionId: id, notes: "Atualização: Reserva" }
+    ]);
+    await app.close();
+  });
+
+  it("records a deleted position as a withdrawal and corrects the manual base for a missing one", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService });
+    const id = db.positions.upsert({ category: "cash", name: "Conta", currentValue: 1000, currency: "BRL" });
+    expect((await app.inject({ method: "POST", url: "/api/return-base" })).json()).toMatchObject({ totalBrl: 1000, manual: true });
+
+    await app.inject({
+      method: "POST",
+      url: "/api/positions",
+      payload: { category: "cash", name: "Esquecida", currentValue: 500, currency: "BRL", change: "base" }
+    });
+    await app.inject({ method: "DELETE", url: `/api/positions/${id}?change=flow` });
+
+    expect((await app.inject({ method: "GET", url: "/api/return-base" })).json()).toMatchObject({ totalBrl: 1500 });
+    expect(db.contributions.list()).toMatchObject([
+      { kind: "withdrawal", amount: 1000, positionId: null, notes: "Posição excluída: Conta" }
+    ]);
+    // 500 de patrimônio + 1000 resgatados sobre a base de 1500: nada de perda
+    expect((await app.inject({ method: "GET", url: "/api/dashboard" })).json().annualReturn).toBeCloseTo(0);
+    await app.close();
+  });
+
+  it("refuses a base for an empty portfolio and clears it back to automatic", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService });
+
+    expect((await app.inject({ method: "POST", url: "/api/return-base" })).statusCode).toBe(400);
+    db.positions.upsert({ category: "cash", name: "Conta", currentValue: 10, currency: "BRL" });
+    await app.inject({ method: "POST", url: "/api/return-base" });
+    await app.inject({ method: "DELETE", url: "/api/return-base" });
+
+    expect(db.settings.get("returnBaseDate")).toBeUndefined();
+    await app.close();
+  });
+
+  it("funds a buy from a position, or records it as a contribution, or as nothing for a swap", async () => {
+    db = createDatabase(":memory:");
+    setUsdBrl(db);
+    const app = buildApp({ db, priceService });
+    const reserva = db.positions.upsert({ category: "reserve", name: "Reserva", currentValue: 20_000, currency: "BRL" });
+    const operation = (asset: string, type: "buy" | "sell", funding: unknown) =>
+      app.inject({
+        method: "POST",
+        url: "/api/operations",
+        payload: { portfolio: "crypto", type, asset, date: "2026-10-01", quantity: 1, total: 1000, currency: "USD", funding }
+      });
+
+    expect((await operation("BTC", "buy", { kind: "position", positionId: reserva })).statusCode).toBe(201);
+    await operation("ETH", "buy", { kind: "external" });
+    await operation("SOL", "sell", { kind: "swap" });
+    await operation("BTC", "sell", { kind: "position", positionId: reserva });
+
+    expect(db.positions.get(reserva)?.currentValue).toBe(20_000);
+    expect(db.contributions.list()).toMatchObject([
+      { date: "2026-10-01", kind: "contribution", amount: 5000, notes: "Compra de ETH" }
+    ]);
+    await app.close();
+  });
+
+  it("refuses a buy bigger than the funding position without saving the operation", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService });
+    const conta = db.positions.upsert({ category: "cash", name: "Conta", currentValue: 100, currency: "BRL" });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/operations",
+      payload: {
+        portfolio: "b3",
+        type: "buy",
+        asset: "PETR4",
+        date: "2026-10-01",
+        quantity: 10,
+        total: 400,
+        currency: "BRL",
+        funding: { kind: "position", positionId: conta }
+      }
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(db.operations.list()).toEqual([]);
+    await app.close();
+  });
+});
+
+describe("transfers between positions", () => {
+  const priceService = { runAll: async () => [] };
+
+  it("moves money from one position to the other, converting the currency, without recording anything", async () => {
+    db = createDatabase(":memory:");
+    db.prices.upsert({ symbol: "USDBRL", currency: "BRL", price: 5, provider: "test", marketTime: null, fetchedAt: "2026-10-01T00:00:00Z", error: null });
+    const app = buildApp({ db, priceService });
+    const reserva = db.positions.upsert({ category: "reserve", name: "Reserva", currentValue: 10_000, currency: "BRL" });
+    const wise = db.positions.upsert({ category: "dollar", name: "Wise", currentValue: 100, currency: "USD" });
+    const totalBefore = (await app.inject({ method: "GET", url: "/api/dashboard" })).json().totalBrl;
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/positions/transfer",
+      payload: { fromId: reserva, toId: wise, amount: 2500, currency: "BRL" }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(db.positions.get(reserva)?.currentValue).toBe(7500);
+    expect(db.positions.get(wise)?.currentValue).toBe(600);
+    expect((await app.inject({ method: "GET", url: "/api/dashboard" })).json().totalBrl).toBe(totalBefore);
+    expect(db.contributions.list()).toEqual([]);
+    await app.close();
+  });
+
+  it("refuses a transfer bigger than the balance or to the same position, changing nothing", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService });
+    const a = db.positions.upsert({ category: "cash", name: "A", currentValue: 100, currency: "BRL" });
+    const b = db.positions.upsert({ category: "cash", name: "B", currentValue: 0, currency: "BRL" });
+    const transfer = (fromId: number, toId: number, amount: number) =>
+      app.inject({ method: "POST", url: "/api/positions/transfer", payload: { fromId, toId, amount } });
+
+    expect((await transfer(a, b, 500)).statusCode).toBe(400);
+    expect((await transfer(a, a, 50)).statusCode).toBe(400);
+    expect(db.positions.list().map((position) => position.currentValue)).toEqual([100, 0]);
+    await app.close();
+  });
+});
+
+describe("preferences", () => {
+  it("asks the reason of changes by default and remembers the simple mode", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService: { runAll: async () => [] } });
+
+    expect((await app.inject({ method: "GET", url: "/api/preferences" })).json()).toEqual({ askReasons: true });
+    const saved = await app.inject({ method: "PUT", url: "/api/preferences", payload: { askReasons: false } });
+    const invalid = await app.inject({ method: "PUT", url: "/api/preferences", payload: { askReasons: "no" } });
+
+    expect(saved.json()).toEqual({ askReasons: false });
+    expect(invalid.statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: "/api/preferences" })).json()).toEqual({ askReasons: false });
+    await app.close();
+  });
+});

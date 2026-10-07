@@ -64,17 +64,47 @@ export function defaultPositionYield(category: string) {
     : { yieldType: "none" as const, yieldRate: 0 };
 }
 
+// Movimentação: dinheiro que entrou (aporte) ou saiu (resgate) da carteira. Não conta na
+// rentabilidade. O valor gravado é sempre em BRL.
+export const movementKindSchema = z.enum(["contribution", "withdrawal"]);
+
 export const contributionSchema = z.object({
   id: z.number().int().positive().optional(),
   date: z.string().date(),
-  amount: z.number().nonnegative(),
+  kind: movementKindSchema.default("contribution"),
+  amount: z.number().positive(),
+  // posição onde o dinheiro entrou ou de onde saiu (opcional)
+  positionId: z.number().int().positive().nullable().optional(),
   notes: z.string().trim().optional()
 });
+
+/** Nova movimentação: o valor vem na moeda informada e, com posição, ajusta o saldo dela. */
+export const movementInputSchema = contributionSchema.extend({
+  currency: currencySchema.default("BRL")
+});
+
+// O que uma mudança no valor de uma posição representa:
+// return = rendimento/perda (conta na rentabilidade), flow = aporte/resgate (vira movimentação),
+// transfer = veio de/foi para outra posição (nada a registrar), base = faltou ou sobrou no
+// cadastro (corrige a base manual da rentabilidade).
+export const positionChangeSchema = z.enum(["return", "flow", "transfer", "base"]);
+
+// De onde veio o dinheiro de uma compra (ou para onde foi o de uma venda):
+// external = dinheiro novo / saiu da carteira (vira movimentação), position = de/para uma
+// posição (ajusta o saldo dela), swap = troca entre ativos (nada a registrar).
+export const operationFundingSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("external") }),
+  z.object({ kind: z.literal("swap") }),
+  z.object({ kind: z.literal("position"), positionId: z.number().int().positive() })
+]);
 
 export type Operation = z.infer<typeof operationSchema>;
 export type ManualPosition = z.infer<typeof manualPositionSchema>;
 export type ManualPositionInput = z.input<typeof manualPositionSchema>;
 export type Contribution = z.infer<typeof contributionSchema>;
+export type MovementKind = z.infer<typeof movementKindSchema>;
+export type PositionChange = z.infer<typeof positionChangeSchema>;
+export type OperationFunding = z.infer<typeof operationFundingSchema>;
 export type Portfolio = z.infer<typeof portfolioSchema>;
 export type Currency = z.infer<typeof currencySchema>;
 

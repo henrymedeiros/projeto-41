@@ -37,7 +37,9 @@ export type Dashboard = {
   usdBrl: number;
   categories: Record<string, number>;
   annualContributions: number;
+  annualWithdrawals?: number;
   annualReturn: number;
+  returnBase?: ReturnBase | null;
   history: Snapshot[];
   prices: Price[];
   portfolios: { crypto: Asset[]; b3: Asset[] };
@@ -84,12 +86,28 @@ export type ManualPosition = {
   yieldRate: number;
 };
 
-export type Contribution = {
+/** Ponto de partida da rentabilidade do ano. */
+export type ReturnBase = {
+  date: string;
+  at: string | null;
+  totalBrl: number;
+  /** true = definida pelo usuário; false = primeiro registro do ano */
+  manual: boolean;
+};
+
+/** Movimentação: aporte (entrou dinheiro) ou resgate (saiu). Valor em BRL. */
+export type Movement = {
   id: number;
   date: string;
+  kind: "contribution" | "withdrawal";
   amount: number;
-  notes?: string;
+  positionId: number | null;
+  notes: string | null;
+  createdAt: string | null;
 };
+
+/** O que a mudança no valor de uma posição representa (veja positionChangeSchema na API). */
+export type PositionChange = "return" | "flow" | "transfer" | "base";
 
 export type CryptoSearchResult = {
   id: string;
@@ -114,4 +132,9 @@ export type PlanningForm = {
   months: number;
   annualInflationPercent: number;
   initialYear: number;
+};
+
+export type Preferences = {
+  /** perguntar o motivo de cada mudança no patrimônio; false = modo simples */
+  askReasons: boolean;
 };

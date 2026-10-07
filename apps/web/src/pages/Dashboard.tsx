@@ -2,7 +2,7 @@ import { ArrowDownRight, ArrowUpRight, CircleDollarSign, HandCoins, PiggyBank, W
 import { useMemo, useState } from "react";
 import { AreaTrend, Donut } from "../components/charts.js";
 import { AnimatedNumber, Card, Delta, Kpi, Panel } from "../components/ui.js";
-import { fx, money, percent, signedPercent, usd } from "../lib/format.js";
+import { dayMonth, fx, money, percent, signedPercent, usd } from "../lib/format.js";
 import type { Dashboard, Snapshot } from "../lib/types.js";
 
 // Variação do saldo atual (ao vivo) em relação ao snapshot mais próximo de `days` atrás.
@@ -123,13 +123,21 @@ export function DashboardPage({ data }: { data: Dashboard }) {
             label="Rentabilidade no ano"
             value={<AnimatedNumber value={data.annualReturn} format={percent} />}
             tone={data.annualReturn >= 0 ? "positive" : "negative"}
-            detail="descontando aportes"
+            detail={
+              data.returnBase
+                ? `desde ${dayMonth(data.returnBase.date)} · sem aportes e resgates`
+                : "sem aportes e resgates"
+            }
           />
           <Kpi
             icon={CircleDollarSign}
-            label="Aportes no ano"
-            value={<AnimatedNumber value={data.annualContributions} format={money} />}
-            detail={`${new Date().getFullYear()}`}
+            label="Aporte líquido no ano"
+            value={<AnimatedNumber value={data.annualContributions - (data.annualWithdrawals ?? 0)} format={money} />}
+            detail={
+              data.annualWithdrawals
+                ? `aportes ${money(data.annualContributions)} · resgates ${money(data.annualWithdrawals)}`
+                : `${new Date().getFullYear()}`
+            }
           />
           <Kpi
             icon={HandCoins}

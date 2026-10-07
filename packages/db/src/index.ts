@@ -1,5 +1,35 @@
 import Database from "better-sqlite3";
-import type { Contribution, ManualPosition, ManualPositionInput, Operation } from "@projeto41/contracts";
+import type { ManualPosition, ManualPositionInput, MovementKind, Operation } from "@projeto41/contracts";
+
+type MovementInput = {
+  date: string;
+  kind?: MovementKind;
+  /** em BRL */
+  amount: number;
+  positionId?: number | null;
+  notes?: string | null;
+};
+
+export type Movement = {
+  id: number;
+  date: string;
+  kind: MovementKind;
+  amount: number;
+  positionId: number | null;
+  notes: string | null;
+  createdAt: string | null;
+};
+
+// opcionais viram NULL: o better-sqlite3 recusa parâmetro nomeado undefined
+const movementRow = (entry: MovementInput) => ({
+  date: entry.date,
+  kind: entry.kind ?? "contribution",
+  amount: entry.amount,
+  positionId: entry.positionId ?? null,
+  notes: entry.notes ?? null
+});
+
+export type StoredPosition = Omit<ManualPosition, "institution"> & { id: number; institution: string | null };
 
 type SnapshotInput = {
   date: string;
@@ -103,7 +133,19 @@ export function createDatabase(path: string) {
              currency, notes, institution, yield_type AS yieldType, yield_rate AS yieldRate
              FROM manual_positions ORDER BY category, id`
           )
-          .all() as (Omit<ManualPosition, "institution"> & { id: number; institution: string | null })[],
+          .all() as StoredPosition[],
+      get: (id: number) =>
+        raw
+          .prepare(
+            `SELECT id, category, name, invested, current_value AS currentValue,
+             currency, notes, institution, yield_type AS yieldType, yield_rate AS yieldRate
+             FROM manual_positions WHERE id=?`
+          )
+          .get(id) as StoredPosition | undefined,
+      setValues: (id: number, values: { currentValue: number; invested: number }) =>
+        raw
+          .prepare("UPDATE manual_positions SET current_value=@currentValue, invested=@invested WHERE id=@id")
+          .run({ ...values, id }).changes,
       upsert: (position: ManualPositionInput) => {
         // mesmos padrões do contrato: a entrada pode vir sem eles
         const values = {
@@ -157,25 +199,33 @@ export function createDatabase(path: string) {
           )
           .run(asset, amount)
     },
+    // Movimentações (aportes e resgates). created_at diferencia, no dia da base manual da
+    // rentabilidade, o que já estava no patrimônio da base do que veio depois.
     contributions: {
       list: () =>
         raw
-          .prepare("SELECT id, date, amount, notes FROM contributions ORDER BY date")
-          .all() as (Contribution & { id: number })[],
-      create: (entry: Contribution) =>
+          .prepare(
+            `SELECT id, date, kind, amount, position_id AS positionId, notes, created_at AS createdAt
+             FROM contributions ORDER BY date, id`
+          )
+          .all() as Movement[],
+      create: (entry: MovementInput & { createdAt?: string }) =>
         Number(
           raw
             .prepare(
-              "INSERT INTO contributions(date, amount, notes) VALUES (@date, @amount, @notes)"
+              `INSERT INTO contributions(date, kind, amount, position_id, notes, created_at)
+               VALUES (@date, @kind, @amount, @positionId, @notes, @createdAt)`
             )
-            .run({ notes: null, ...entry }).lastInsertRowid
+            .run({ ...movementRow(entry), createdAt: entry.createdAt ?? new Date().toISOString() })
+            .lastInsertRowid
         ),
-      update: (id: number, entry: Contribution) =>
+      update: (id: number, entry: MovementInput) =>
         raw
           .prepare(
-            "UPDATE contributions SET date=@date, amount=@amount, notes=@notes WHERE id=@id"
+            `UPDATE contributions SET date=@date, kind=@kind, amount=@amount, position_id=@positionId,
+             notes=@notes WHERE id=@id`
           )
-          .run({ notes: null, ...entry, id }).changes,
+          .run({ ...movementRow(entry), id }).changes,
       remove: (id: number) => raw.prepare("DELETE FROM contributions WHERE id=?").run(id).changes
     },
     prices: {
@@ -260,7 +310,8 @@ export function createDatabase(path: string) {
             `INSERT INTO settings(key,value) VALUES (?,?)
              ON CONFLICT(key) DO UPDATE SET value=excluded.value`
           )
-          .run(key, value)
+          .run(key, value),
+      remove: (key: string) => raw.prepare("DELETE FROM settings WHERE key=?").run(key).changes
     },
     snapshots: {
       list: () =>
@@ -376,6 +427,10 @@ function migrate(db: Database.Database) {
   if (addedYield) {
     db.exec("UPDATE manual_positions SET yield_type='cdi', yield_rate=1 WHERE category IN ('cash','reserve')");
   }
+  // Aportes viraram movimentações: os que já existiam são aportes, sem posição.
+  ensureColumn(db, "contributions", "kind", "TEXT NOT NULL DEFAULT 'contribution'");
+  ensureColumn(db, "contributions", "position_id", "INTEGER");
+  ensureColumn(db, "contributions", "created_at", "TEXT");
 
   const targetCount = db
     .prepare("SELECT COUNT(*) AS count FROM allocation_targets")

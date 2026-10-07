@@ -995,6 +995,44 @@ main {
   text-align: center;
 }
 
+.form-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.transfer-arrow {
+  display: grid;
+  place-items: center;
+  margin: -6px 0;
+  color: var(--text-faint);
+}
+/* lado e valor já decididos (vindos da edição ou exclusão da posição) */
+.transfer-form select:disabled,
+.transfer-form .input-suffix:has(input:disabled) {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.transfer-all {
+  flex: 0 0 auto;
+  margin-right: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.transfer-all:hover {
+  border-color: var(--accent);
+}
+
 /* Donut + legend */
 .donut {
   position: relative;
@@ -2065,6 +2103,49 @@ main {
   color: var(--text-muted);
   line-height: 1.5;
 }
+.choice-message {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.choice-option {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.choice-option:hover:not(:disabled),
+.choice-option:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+.choice-option:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.choice-option strong {
+  font-size: 14px;
+}
+.choice-option span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
 .confirm-icon {
   width: 40px;
   height: 40px;
@@ -2278,6 +2359,7 @@ main {
   height: 100%;
 }
 .month-bar strong {
+  white-space: nowrap;
   font-size: 10px;
   font-weight: 700;
   color: var(--text-muted);
@@ -2289,12 +2371,155 @@ main {
   border-radius: 6px 6px 3px 3px;
   background: linear-gradient(var(--accent), #2f6fed);
 }
+.month-bar i.negative-bar {
+  background: linear-gradient(var(--negative), color-mix(in srgb, var(--negative) 70%, #000));
+}
 .month-bar i.empty-bar {
   background: var(--surface-3);
 }
 .month-bar span {
   font-size: 11px;
   color: var(--text-faint);
+}
+
+.base-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+.base-card-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.base-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.base-card-text strong {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.base-card-text strong small {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+.base-card-text p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--text-faint);
+  line-height: 1.5;
+  max-width: 640px;
+}
+.base-card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-self: center;
+}
+@media (max-width: 760px) {
+  .base-card {
+    flex-wrap: wrap;
+  }
+  .base-card-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .base-card-actions .btn {
+    flex: 1;
+  }
+}
+
+/* ---------- Settings ---------- */
+.setting-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+.setting-text {
+  min-width: 0;
+  max-width: 680px;
+}
+.setting-text strong {
+  font-size: 14.5px;
+}
+.setting-text p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+.setting-text b {
+  color: var(--text);
+  font-weight: 650;
+}
+.setting-foot {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 26px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s;
+}
+.switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform 0.18s, background 0.18s;
+}
+.switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.switch.on span {
+  transform: translateX(18px);
+  background: #fff;
+}
+.switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.switch:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch span {
+    transition: none;
+  }
 }
 
 /* ---------- Planning ---------- */
@@ -2695,6 +2920,17 @@ main {
   .topbar {
     height: 68px;
     padding: 0 16px;
+    gap: 10px;
+  }
+  /* "Movimentações" no título não pode empurrar os botões para fora da tela */
+  .topbar-title {
+    min-width: 0;
+  }
+  .topbar-title h1 {
+    font-size: 19px;
+  }
+  .topbar-actions {
+    gap: 6px;
   }
   .refresh-button span {
     display: none;

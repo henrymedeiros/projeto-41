@@ -141,3 +141,41 @@ export function useConfirm() {
   if (!context) throw new Error("useConfirm deve ser usado dentro de ConfirmProvider");
   return context;
 }
+
+export type Choice<T extends string> = { value: T; label: string; description: string };
+
+/** Pergunta com várias respostas (cada uma com uma explicação curta); fechar cancela. */
+export function ChoiceDialog<T extends string>({
+  title,
+  message,
+  choices,
+  busy = false,
+  onChoose,
+  onClose
+}: {
+  title: ReactNode;
+  message?: ReactNode;
+  choices: Choice<T>[];
+  busy?: boolean;
+  onChoose: (value: T) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal title={title} onClose={onClose} width={460}>
+      {message && <p className="choice-message">{message}</p>}
+      <div className="choice-list">
+        {choices.map((choice) => (
+          <button key={choice.value} type="button" className="choice-option" disabled={busy} onClick={() => onChoose(choice.value)}>
+            <strong>{choice.label}</strong>
+            <span>{choice.description}</span>
+          </button>
+        ))}
+      </div>
+      <div className="dialog-actions">
+        <Button variant="ghost" onClick={onClose}>
+          Cancelar
+        </Button>
+      </div>
+    </Modal>
+  );
+}

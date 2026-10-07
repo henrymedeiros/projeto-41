@@ -76,6 +76,11 @@ export function shortDate(value: string) {
   });
 }
 
+/** "10/01" */
+export function dayMonth(value: string) {
+  return new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
 export function longDate(value: string) {
   if (!value) return "—";
   if (value === "1900-01-01") return "Data não informada";

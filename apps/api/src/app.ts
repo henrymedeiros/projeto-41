@@ -3,17 +3,36 @@ import staticPlugin from "@fastify/static";
 import Fastify from "fastify";
 import {
   contributionSchema,
+  currencySchema,
   customCategoryKey,
   isCustomCategory,
   manualPositionSchema,
-  operationSchema
+  movementInputSchema,
+  operationFundingSchema,
+  operationSchema,
+  positionChangeSchema
 } from "@projeto41/contracts";
 import type { AppDatabase } from "@projeto41/db";
 import { z } from "zod";
 import type { IconService } from "./icons/icon-service.js";
 import { buildHistoryCsv } from "./export/history-csv.js";
 import { buildOperationsCsv, parseOperationsCsv } from "./export/operations-csv.js";
-import { buildDashboard, buildPortfolios } from "./services/portfolio-service.js";
+import {
+  fundOperation,
+  httpError,
+  positionLabel,
+  recordPositionChange,
+  registerMovement,
+  transferBetweenPositions
+} from "./services/movement-service.js";
+import {
+  buildDashboard,
+  buildPortfolios,
+  clearReturnBase,
+  returnBase,
+  setReturnBase,
+  snapshotDate
+} from "./services/portfolio-service.js";
 
 type CryptoSearchHit = { id: string; symbol: string; name: string; rank: number | null };
 type B3SearchHit = { symbol: string; name: string; price: number; currency: string };
@@ -32,12 +51,15 @@ export function buildApp({
   db,
   priceService,
   iconService,
-  webRoot
+  webRoot,
+  timezone = "America/Fortaleza"
 }: {
   db: AppDatabase;
   priceService: PriceService;
   iconService?: IconService;
   webRoot?: string;
+  /** fuso do "hoje" das movimentações registradas automaticamente (o mesmo dos snapshots) */
+  timezone?: string;
 }) {
   const app = Fastify({ logger: false });
   app.register(cors, { origin: /^http:\/\/127\.0\.0\.1(?::\d+)?$/ });
@@ -69,6 +91,7 @@ export function buildApp({
   });
 
   app.get("/api/health", async () => ({ ok: true }));
+  const today = () => snapshotDate(timezone);
 
   if (iconService) {
     app.get("/api/icons/:kind/:key", async (request, reply) => {
@@ -141,8 +164,13 @@ export function buildApp({
 
   app.post("/api/operations", async (request, reply) => {
     const operation = operationSchema.parse(request.body);
+    const { funding } = z.object({ funding: operationFundingSchema.optional() }).parse(request.body);
     rememberCryptoAsset(operation, request.body);
-    const id = db.operations.create(operation);
+    const id = db.transaction(() => {
+      const created = db.operations.create(operation);
+      fundOperation(db, operation, funding);
+      return created;
+    });
     await refreshPrices(operation);
     return reply.status(201).send({ id, portfolios: buildPortfolios(db) });
   });
@@ -172,23 +200,57 @@ export function buildApp({
     return isCustomCategory(category) && !db.targets.list().some((target) => target.category === category);
   }
 
+  // `change` diz o que a mudança no valor representa (veja positionChangeSchema).
+  const changeBody = z.object({ change: positionChangeSchema.optional() });
+
   app.get("/api/positions", async () => db.positions.list());
+  app.post("/api/positions/transfer", async (request) => {
+    const transfer = z
+      .object({
+        fromId: z.number().int().positive(),
+        toId: z.number().int().positive(),
+        amount: z.number().positive(),
+        currency: currencySchema.default("BRL")
+      })
+      .parse(request.body);
+    transferBetweenPositions(db, transfer);
+    return { ok: true };
+  });
   app.post("/api/positions", async (request, reply) => {
     const position = manualPositionSchema.parse(request.body);
+    const { change } = changeBody.parse(request.body);
     if (unknownCategory(position.category)) return reply.status(400).send({ error: "Categoria inexistente" });
-    const id = db.positions.upsert(position);
+    const id = db.transaction(() => {
+      const created = db.positions.upsert(position);
+      const after = db.positions.get(created)!;
+      recordPositionChange(db, { change, before: null, after, date: today(), label: positionLabel("Nova posição", after) });
+      return created;
+    });
     return reply.status(201).send({ id });
   });
   app.put("/api/positions/:id", async (request, reply) => {
     const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(request.params);
     const position = manualPositionSchema.parse(request.body);
+    const { change } = changeBody.parse(request.body);
     if (unknownCategory(position.category)) return reply.status(400).send({ error: "Categoria inexistente" });
-    db.positions.upsert({ ...position, id });
+    const before = db.positions.get(id);
+    if (!before) throw httpError(404, "Posição não encontrada");
+    db.transaction(() => {
+      db.positions.upsert({ ...position, id });
+      const after = db.positions.get(id)!;
+      recordPositionChange(db, { change, before, after, date: today(), label: positionLabel("Atualização", after) });
+    });
     return { ok: true };
   });
   app.delete("/api/positions/:id", async (request) => {
     const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(request.params);
-    db.positions.remove(id);
+    const { change } = changeBody.parse(request.query);
+    const before = db.positions.get(id);
+    if (!before) return { ok: true };
+    db.transaction(() => {
+      db.positions.remove(id);
+      recordPositionChange(db, { change, before, after: null, date: today(), label: positionLabel("Posição excluída", before) });
+    });
     return { ok: true };
   });
 
@@ -202,7 +264,7 @@ export function buildApp({
 
   app.get("/api/contributions", async () => db.contributions.list());
   app.post("/api/contributions", async (request, reply) => {
-    const id = db.contributions.create(contributionSchema.parse(request.body));
+    const id = registerMovement(db, movementInputSchema.parse(request.body));
     return reply.status(201).send({ id });
   });
   app.put("/api/contributions/:id", async (request) => {
@@ -210,10 +272,22 @@ export function buildApp({
     db.contributions.update(id, contributionSchema.parse(request.body));
     return { ok: true };
   });
+  // Excluir só apaga o registro: o saldo da posição fica como está.
   app.delete("/api/contributions/:id", async (request) => {
     const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(request.params);
     db.contributions.remove(id);
     return { ok: true };
+  });
+
+  app.get("/api/return-base", async () => returnBase(db));
+  app.post("/api/return-base", async (request, reply) => {
+    const base = setReturnBase(db, today());
+    if (!base) return reply.status(400).send({ error: "Cadastre as posições antes de definir a base" });
+    return base;
+  });
+  app.delete("/api/return-base", async () => {
+    clearReturnBase(db);
+    return returnBase(db);
   });
 
   app.get("/api/allocation", async () =>
@@ -272,6 +346,16 @@ export function buildApp({
       .parse(request.body);
     for (const [key, value] of Object.entries(values)) db.settings.set(key, String(value));
     return { ok: true };
+  });
+
+  // Preferências do app. askReasons: perguntar o motivo de cada mudança no patrimônio
+  // (rendimento, aporte/resgate, transferência); desligado é o "modo simples".
+  const readPreferences = () => ({ askReasons: db.settings.get("askReasons") !== "false" });
+  app.get("/api/preferences", async () => readPreferences());
+  app.put("/api/preferences", async (request) => {
+    const { askReasons } = z.object({ askReasons: z.boolean() }).parse(request.body);
+    db.settings.set("askReasons", String(askReasons));
+    return readPreferences();
   });
 
   app.get("/api/history", async () => db.snapshots.list());

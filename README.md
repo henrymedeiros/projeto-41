@@ -163,7 +163,13 @@ Tudo é cadastrado e editado direto no app:
   o CDI não puder ser obtido, o app avisa em vermelho na Visão geral e em Posições.
 - **Alocação** — defina a meta de cada classe pelo slider ou digitando a %, crie
   categorias próprias e compare com a carteira atual (a reserva fica fora da meta).
-- **Aportes** — acompanhamento mensal dos aportes do ano.
+- **Movimentações** — aportes e resgates do ano, que ficam fora da **rentabilidade
+  no ano**. Depois de cadastrar as posições, use **"Usar patrimônio atual como
+  base"** para a rentabilidade partir dali. Daí em diante, tudo que muda o
+  patrimônio diz o motivo: ao editar uma posição o app pergunta se foi
+  rendimento, aporte/resgate ou transferência; numa operação nova, de onde veio
+  (ou para onde foi) o dinheiro. Em **Configurações** dá para desligar essas
+  perguntas (modo simples): toda mudança conta como rendimento, como antes.
 - **Planejamento** — simulador de patrimônio com aporte, rendimento e inflação.
 - **Histórico** — evolução patrimonial com snapshots diários.
 

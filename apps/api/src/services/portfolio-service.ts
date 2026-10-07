@@ -1,4 +1,4 @@
-import type { AppDatabase, PriceRecord } from "@projeto41/db";
+import type { AppDatabase, Movement, PriceRecord } from "@projeto41/db";
 import { calculatePosition, monthlyIncome as positionMonthlyIncome } from "@projeto41/finance";
 
 export function buildPortfolios(db: AppDatabase) {
@@ -64,27 +64,26 @@ export function buildDashboard(db: AppDatabase, now = new Date()) {
   }
 
   const totalBrl = Object.values(categories).reduce((sum, value) => sum + value, 0);
-  const contributions = db.contributions.list();
-  const currentYear = now.getFullYear();
-  const annualContributions = contributions
-    .filter((item) => Number(item.date.slice(0, 4)) === currentYear)
-    .reduce((sum, item) => sum + item.amount, 0);
+  const movements = db.contributions.list();
+  const yearMovements = movements.filter((item) => Number(item.date.slice(0, 4)) === now.getFullYear());
+  const sumOf = (items: Movement[], kind: Movement["kind"]) =>
+    items.filter((item) => item.kind === kind).reduce((sum, item) => sum + item.amount, 0);
   const history = db.snapshots.list();
-  const firstSnapshotOfYear = history.find((snapshot) =>
-    snapshot.date.startsWith(String(currentYear))
-  );
-  const annualReturn =
-    firstSnapshotOfYear && firstSnapshotOfYear.totalBrl > 0
-      ? (totalBrl - annualContributions) / firstSnapshotOfYear.totalBrl - 1
-      : 0;
+  const base = returnBase(db, now, history);
+  // Rentabilidade = o que o patrimônio variou desde a base, tirando o dinheiro que entrou e saiu.
+  const sinceBase = base ? movements.filter((item) => countsAfterBase(item, base)) : [];
+  const netFlow = sumOf(sinceBase, "contribution") - sumOf(sinceBase, "withdrawal");
+  const annualReturn = base && base.totalBrl > 0 ? (totalBrl - netFlow) / base.totalBrl - 1 : 0;
 
   return {
     totalBrl,
     totalUsd: usdBrl > 0 ? totalBrl / usdBrl : 0,
     usdBrl,
     categories,
-    annualContributions,
+    annualContributions: sumOf(yearMovements, "contribution"),
+    annualWithdrawals: sumOf(yearMovements, "withdrawal"),
     annualReturn,
+    returnBase: base,
     history,
     prices,
     portfolios,
@@ -99,6 +98,66 @@ export function buildDashboard(db: AppDatabase, now = new Date()) {
       .filter((price) => price.symbol !== "CDI")
       .reduce((latest, price) => (price.fetchedAt > latest ? price.fetchedAt : latest), "")
   };
+}
+
+export type ReturnBase = {
+  /** dia (AAAA-MM-DD) da base */
+  date: string;
+  /** quando a base manual foi definida (ISO); null na automática */
+  at: string | null;
+  totalBrl: number;
+  /** true = definida pelo usuário; false = primeiro snapshot do ano */
+  manual: boolean;
+};
+
+const BASE_KEYS = { date: "returnBaseDate", at: "returnBaseAt", total: "returnBaseTotal" } as const;
+
+/**
+ * Ponto de partida da rentabilidade do ano: a base definida pelo usuário (se for deste ano)
+ * ou, sem ela, o primeiro snapshot do ano.
+ */
+export function returnBase(db: AppDatabase, now = new Date(), history = db.snapshots.list()): ReturnBase | null {
+  const year = String(now.getFullYear());
+  const manualDate = db.settings.get(BASE_KEYS.date);
+  if (manualDate?.startsWith(year)) {
+    return {
+      date: manualDate,
+      at: db.settings.get(BASE_KEYS.at) ?? null,
+      totalBrl: Number(db.settings.get(BASE_KEYS.total) ?? 0),
+      manual: true
+    };
+  }
+  const first = history.find((snapshot) => snapshot.date.startsWith(year));
+  return first ? { date: first.date, at: null, totalBrl: first.totalBrl, manual: false } : null;
+}
+
+// O snapshot de um dia é o fechamento dele, então as movimentações do próprio dia já estão
+// na base automática. Na manual, as do dia contam só se foram registradas depois dela.
+function countsAfterBase(movement: Movement, base: ReturnBase) {
+  if (movement.date > base.date) return true;
+  return movement.date === base.date && base.at !== null && movement.createdAt !== null && movement.createdAt > base.at;
+}
+
+/** Usa o patrimônio de agora como base da rentabilidade do ano. */
+export function setReturnBase(db: AppDatabase, date: string, now = new Date()) {
+  const { totalBrl } = buildDashboard(db, now);
+  if (!(totalBrl > 0)) return null;
+  db.settings.set(BASE_KEYS.date, date);
+  db.settings.set(BASE_KEYS.at, now.toISOString());
+  db.settings.set(BASE_KEYS.total, String(totalBrl));
+  return returnBase(db, now);
+}
+
+export function clearReturnBase(db: AppDatabase) {
+  Object.values(BASE_KEYS).forEach((key) => db.settings.remove(key));
+}
+
+/** Corrige a base manual (uma posição que faltou ou sobrou no cadastro). Sem base manual, nada muda. */
+export function adjustReturnBase(db: AppDatabase, deltaBrl: number, now = new Date()) {
+  const base = returnBase(db, now);
+  if (!base?.manual) return false;
+  db.settings.set(BASE_KEYS.total, String(Math.max(0, base.totalBrl + deltaBrl)));
+  return true;
 }
 
 /**

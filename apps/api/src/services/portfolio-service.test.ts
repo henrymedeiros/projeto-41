@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createDatabase, type AppDatabase } from "@projeto41/db";
-import { buildDashboard, createDailySnapshot, snapshotDate } from "./portfolio-service.js";
+import {
+  adjustReturnBase,
+  buildDashboard,
+  clearReturnBase,
+  createDailySnapshot,
+  returnBase,
+  setReturnBase,
+  snapshotDate
+} from "./portfolio-service.js";
 
 let db: AppDatabase | undefined;
 afterEach(() => db?.close());
@@ -76,6 +84,75 @@ describe("buildDashboard", () => {
     const dashboard = buildDashboard(db, new Date("2026-06-14T12:00:00-03:00"));
 
     expect(dashboard.annualReturn).toBeCloseTo(-0.1);
+  });
+});
+
+describe("return base and movements", () => {
+  const now = new Date("2026-06-14T12:00:00-03:00");
+
+  it("discounts withdrawals as well as contributions", () => {
+    db = createDatabase(":memory:");
+    db.snapshots.upsert({ date: "2026-01-10", totalBrl: 100_000, payload: {} });
+    db.positions.upsert({ category: "reserve", name: "Reserva", currentValue: 88_700, currency: "BRL" });
+    db.contributions.create({ date: "2026-02-05", kind: "contribution", amount: 5000 });
+    db.contributions.create({ date: "2026-03-15", kind: "withdrawal", amount: 17_500 });
+
+    const dashboard = buildDashboard(db, now);
+
+    expect(dashboard.annualReturn).toBeCloseTo(0.012);
+    expect(dashboard.annualContributions).toBe(5000);
+    expect(dashboard.annualWithdrawals).toBe(17_500);
+  });
+
+  it("ignores movements already inside the automatic base (same day or earlier)", () => {
+    db = createDatabase(":memory:");
+    db.snapshots.upsert({ date: "2026-01-10", totalBrl: 100, payload: {} });
+    db.positions.upsert({ category: "cash", name: "Conta", currentValue: 110, currency: "BRL" });
+    db.contributions.create({ date: "2026-01-05", amount: 50 });
+    db.contributions.create({ date: "2026-01-10", amount: 50 });
+
+    expect(buildDashboard(db, now).annualReturn).toBeCloseTo(0.1);
+  });
+
+  it("uses the manual base and only the movements registered after it", () => {
+    db = createDatabase(":memory:");
+    db.snapshots.upsert({ date: "2026-01-01", totalBrl: 10, payload: {} });
+    const conta = db.positions.upsert({ category: "cash", name: "Conta", currentValue: 1000, currency: "BRL" });
+    db.contributions.create({ date: "2026-06-14", amount: 400, createdAt: "2026-06-14T10:00:00.000Z" });
+
+    const base = setReturnBase(db, "2026-06-14", new Date("2026-06-14T12:00:00.000Z"));
+    expect(base).toEqual({ date: "2026-06-14", at: "2026-06-14T12:00:00.000Z", totalBrl: 1000, manual: true });
+
+    db.positions.upsert({ id: conta, category: "cash", name: "Conta", currentValue: 1300, currency: "BRL" });
+    db.contributions.create({ date: "2026-06-14", amount: 200, createdAt: "2026-06-14T13:00:00.000Z" });
+
+    // 1300 - 200 (só o aporte depois da base) = 1100 sobre 1000
+    expect(buildDashboard(db, now).annualReturn).toBeCloseTo(0.1);
+    expect(buildDashboard(db, now).returnBase).toMatchObject({ manual: true, totalBrl: 1000 });
+  });
+
+  it("falls back to the first snapshot when the manual base is from another year or cleared", () => {
+    db = createDatabase(":memory:");
+    db.snapshots.upsert({ date: "2026-01-02", totalBrl: 100, payload: {} });
+    db.positions.upsert({ category: "cash", name: "Conta", currentValue: 100, currency: "BRL" });
+    setReturnBase(db, "2025-12-20", new Date("2025-12-20T12:00:00.000Z"));
+    expect(returnBase(db, now)).toMatchObject({ date: "2026-01-02", manual: false });
+
+    setReturnBase(db, "2026-06-14", now);
+    expect(returnBase(db, now)?.manual).toBe(true);
+    clearReturnBase(db);
+    expect(returnBase(db, now)?.manual).toBe(false);
+  });
+
+  it("refuses a base for an empty portfolio and corrects only a manual base", () => {
+    db = createDatabase(":memory:");
+    expect(setReturnBase(db, "2026-06-14", now)).toBeNull();
+    expect(adjustReturnBase(db, 50, now)).toBe(false);
+
+    db.positions.upsert({ category: "cash", name: "Conta", currentValue: 100, currency: "BRL" });
+    setReturnBase(db, "2026-06-14", now);
+    expect(adjustReturnBase(db, 50, now)).toBe(true);
+    expect(returnBase(db, now)?.totalBrl).toBe(150);
   });
 });
 
