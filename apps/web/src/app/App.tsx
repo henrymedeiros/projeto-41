@@ -315,7 +315,7 @@ export function App() {
           <Loading />
         ) : (
           <div className="page">
-            {page === "dashboard" && dashboard && <DashboardPage data={dashboard} />}
+            {page === "dashboard" && dashboard && <DashboardPage data={dashboard} onOpenAllocation={() => setPage("allocation")} />}
             {page === "crypto" && (
               <PortfolioPage
                 title="Carteira cripto"

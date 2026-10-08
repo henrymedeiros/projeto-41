@@ -1,9 +1,12 @@
-import { ArrowDownRight, ArrowUpRight, CircleDollarSign, HandCoins, PiggyBank, Wallet } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleDollarSign, HandCoins, PiggyBank, Wallet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { AreaTrend, Donut } from "../components/charts.js";
 import { AnimatedNumber, Card, Delta, Kpi, Panel } from "../components/ui.js";
+import { classValue, compareWithTargets, DRIFT_TOLERANCE, isOffTarget, oneDecimal, type DriftRow } from "../lib/allocation.js";
+import { api } from "../lib/api.js";
 import { dayMonth, fx, money, percent, signedPercent, usd } from "../lib/format.js";
-import type { Dashboard, Snapshot } from "../lib/types.js";
+import { useTheme } from "../lib/theme.js";
+import type { AllocationTarget, Dashboard, Snapshot } from "../lib/types.js";
 
 // Variação do saldo atual (ao vivo) em relação ao snapshot mais próximo de `days` atrás.
 function changeSince(history: Snapshot[], current: number, days: number) {
@@ -46,19 +49,23 @@ function incomeDetail(data: Dashboard) {
   return income.cdiAnnual !== null ? `bruta · meta Selic ${percent(income.cdiAnnual)} a.a.` : "bruta";
 }
 
-export function DashboardPage({ data }: { data: Dashboard }) {
+export function DashboardPage({ data, onOpenAllocation }: { data: Dashboard; onOpenAllocation: () => void }) {
   const [range, setRange] = useState<RangeId>("ytd");
+  const [targets, setTargets] = useState<AllocationTarget[]>([]);
+
+  useEffect(() => {
+    // sem as metas, a legenda mostra só a alocação atual
+    void api<AllocationTarget[]>("/allocation")
+      .then((loaded) => setTargets(Array.isArray(loaded) ? loaded : []))
+      .catch(() => setTargets([]));
+  }, []);
 
   const history = useMemo(() => filterHistory(data.history, range), [data.history, range]);
 
   const distribution = useMemo(() => {
-    const btc = data.portfolios.crypto.find((asset) => asset.asset === "BTC")?.marketValueBrl ?? 0;
-    const alts = data.portfolios.crypto
-      .filter((asset) => asset.asset !== "BTC")
-      .reduce((sum, asset) => sum + asset.marketValueBrl, 0);
     return [
-      { key: "bitcoin", label: "Bitcoin", value: btc },
-      { key: "shitcoins", label: "Altcoins", value: alts },
+      { key: "bitcoin", label: "Bitcoin", value: classValue("bitcoin", data) },
+      { key: "shitcoins", label: "Altcoins", value: classValue("shitcoins", data) },
       { key: "b3", label: "Bolsa B3", value: data.categories.b3 ?? 0 },
       { key: "dollar", label: "Dólar", value: data.categories.dollar ?? 0 },
       { key: "cash", label: "Caixa BR", value: data.categories.cash ?? 0 },
@@ -69,6 +76,8 @@ export function DashboardPage({ data }: { data: Dashboard }) {
       .filter((item) => item.value > 0)
       .sort((a, b) => b.value - a.value);
   }, [data]);
+
+  const drift = useMemo(() => compareWithTargets(distribution, targets), [distribution, targets]);
 
   // "Hoje" = saldo atual vs. o último fechamento registrado em um dia anterior a hoje.
   const today = new Date().toISOString().slice(0, 10);
@@ -196,10 +205,83 @@ export function DashboardPage({ data }: { data: Dashboard }) {
           )}
         </Panel>
 
-        <Panel title="Distribuição" subtitle="Carteira por classe · sem reserva">
-          <Donut data={distribution} />
+        <Panel
+          className="distribution-panel"
+          title="Distribuição"
+          subtitle="Carteira por classe · sem reserva"
+          action={
+            <button type="button" className="drift-link" onClick={onOpenAllocation}>
+              {drift.some((row) => row.target !== null) ? "Ver alocação" : "Definir alvo"} <ArrowRight size={14} />
+            </button>
+          }
+        >
+          <div className="distribution-body">
+            <Donut data={distribution} labels={false} height={180} />
+            <DriftLegend rows={drift} />
+          </div>
         </Panel>
       </section>
+    </div>
+  );
+}
+
+// Pontos percentuais com uma casa: "+7,0 pp", "−0,5 pp".
+const points = (value: number) => {
+  const text = `${Math.abs(value * 100).toFixed(1).replace(".", ",")} pp`;
+  if (Math.abs(value) < 0.0005) return text;
+  return `${value > 0 ? "+" : "−"}${text}`;
+};
+
+// Legenda do donut: atual x alvo de cada classe e o maior desvio, para ver na home se precisa rebalancear.
+function DriftLegend({ rows }: { rows: DriftRow[] }) {
+  const { colors } = useTheme();
+  if (!rows.length) return null;
+  const hasTargets = rows.some((row) => row.target !== null);
+  const off = rows.filter(isOffTarget);
+  const worst = off.reduce<DriftRow | null>(
+    (max, row) => (max === null || Math.abs(row.drift!) > Math.abs(max.drift!) ? row : max),
+    null
+  );
+
+  return (
+    <div className="drift">
+      <div className={`drift-table${hasTargets ? "" : " no-target"}`} role="table" aria-label="Alocação atual x alvo">
+        <div className="drift-row drift-head" role="row">
+          <span role="columnheader">Classe</span>
+          <span role="columnheader">Atual</span>
+          {hasTargets && <span role="columnheader">Alvo</span>}
+          {hasTargets && <span role="columnheader">Desvio</span>}
+        </div>
+        {rows.map((row, index) => (
+          <div className="drift-row" role="row" key={row.key}>
+            <span className="drift-name" role="cell">
+              <i
+                className={row.actual > 0 ? "" : "hollow"}
+                style={row.actual > 0 ? { background: colors.series[index % colors.series.length] } : undefined}
+              />
+              {row.label}
+            </span>
+            <span role="cell">{oneDecimal(row.actual)}</span>
+            {hasTargets && <span role="cell">{oneDecimal(row.target ?? 0)}</span>}
+            {hasTargets && (
+              <span role="cell" className={`drift-delta ${isOffTarget(row) ? (row.drift! > 0 ? "over" : "under") : "ok"}`}>
+                {points(row.drift ?? 0)}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="drift-foot">
+        {!hasTargets
+            ? "Defina a alocação alvo para comparar"
+            : worst
+              ? (
+                  <>
+                    Maior desvio: <b>{worst.label} {points(worst.drift!)}</b> · {off.length} fora da meta
+                  </>
+                )
+              : `Tudo dentro da meta (±${points(DRIFT_TOLERANCE).replace("+", "")})`}
+      </p>
     </div>
   );
 }

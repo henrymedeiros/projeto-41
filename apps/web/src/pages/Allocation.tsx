@@ -5,45 +5,11 @@ import { Donut } from "../components/charts.js";
 import { useConfirm } from "../components/dialog.js";
 import { Button, Empty, IconButton, MiniStat, Panel, SectionHeading } from "../components/ui.js";
 import { api } from "../lib/api.js";
-import { categoryLabel, money, percent } from "../lib/format.js";
+import { classValue, oneDecimal, targetKey, targetLabel } from "../lib/allocation.js";
+import { money, percent } from "../lib/format.js";
 import { useToast } from "../lib/toast.js";
 import type { AllocationTarget, Dashboard } from "../lib/types.js";
 
-const aliasToCategory: Record<string, string> = {
-  dolar: "dollar",
-  caixa_br: "cash",
-  bolsa_brasil: "b3",
-  renda_fixa: "fixed_income",
-  acoes_globais: "global"
-};
-
-// Nomes das classes padrão na Alocação; as customizadas trazem o próprio nome.
-const defaultLabels: Record<string, string> = {
-  bitcoin: "Bitcoin",
-  shitcoins: "Altcoins",
-  acoes_globais: "Ações Globais",
-  bolsa_brasil: "Ações Brasileiras",
-  caixa_br: "Caixa (BRL)",
-  dolar: "Caixa (USD)",
-  renda_fixa: "Renda Fixa"
-};
-
-const targetLabel = (target: AllocationTarget) =>
-  target.label ?? defaultLabels[target.category] ?? categoryLabel(target.category);
-
-function actualValue(category: string, dashboard: Dashboard) {
-  if (category === "bitcoin") {
-    return dashboard.portfolios.crypto.find((asset) => asset.asset === "BTC")?.marketValueBrl ?? 0;
-  }
-  if (category === "shitcoins") {
-    return dashboard.portfolios.crypto
-      .filter((asset) => asset.asset !== "BTC")
-      .reduce((sum, asset) => sum + asset.marketValueBrl, 0);
-  }
-  return dashboard.categories[aliasToCategory[category] ?? category] ?? 0;
-}
-
-const oneDecimal = (weight: number) => `${(weight * 100).toFixed(1).replace(".", ",")}%`;
 // Meta em % com até uma casa ("25", "2,5"), para o campo de digitação.
 const percentText = (weight: number) => String(Math.round(weight * 1000) / 10).replace(".", ",");
 
@@ -63,7 +29,7 @@ export function AllocationPage({ dashboard }: { dashboard: Dashboard }) {
     () =>
       targets
         .map((target) => {
-          const actual = actualValue(target.category, dashboard);
+          const actual = classValue(targetKey(target.category), dashboard);
           return {
             ...target,
             name: targetLabel(target),

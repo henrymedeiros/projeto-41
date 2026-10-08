@@ -965,6 +965,120 @@ main {
   height: 100%;
   min-height: 240px;
 }
+/* Distribuição da home: donut compacto + legenda atual x alvo; lado a lado quando o painel é largo */
+.distribution-panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+/* quando o gráfico ao lado deixa o painel mais alto, o conteúdo fica no meio */
+.distribution-panel .panel-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.distribution-body {
+  display: grid;
+  gap: 6px;
+}
+.drift {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+@container (min-width: 380px) {
+  .distribution-body {
+    grid-template-columns: clamp(100px, 28cqi, 180px) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(14px, 4cqi, 24px);
+  }
+  .distribution-body .drift {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+.drift-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 50px 50px 66px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.drift-table.no-target .drift-row {
+  grid-template-columns: minmax(0, 1fr) 50px;
+}
+.drift-row > span:not(:first-child) {
+  text-align: right;
+}
+.drift-head {
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding-bottom: 6px;
+}
+.drift-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drift-name i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.drift-name i.hollow {
+  border: 1.5px solid var(--text-faint);
+}
+.drift-delta {
+  font-weight: 600;
+}
+.drift-delta.ok {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.drift-delta.over {
+  color: var(--warning);
+}
+.drift-delta.under {
+  color: var(--accent-text);
+}
+.drift-foot {
+  margin: 8px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.drift-foot b {
+  color: var(--text);
+  font-weight: 600;
+}
+.drift-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.drift-link:hover {
+  text-decoration: underline;
+}
 .range-tabs {
   display: inline-flex;
   gap: 2px;
@@ -2869,6 +2983,39 @@ main {
   from {
     transform: translateY(12px);
     opacity: 0;
+  }
+}
+
+/* Desktop: a home ocupa a altura da tela sem rolar; o gráfico de evolução fica com o espaço que sobra */
+@media (min-width: 1241px) {
+  /* só a home: as outras páginas seguem o fluxo normal */
+  main:has(> .page > .dashboard) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  main > .page:has(> .dashboard) {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .dashboard {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .dashboard-grid {
+    flex: 1;
+  }
+  /* posicionado, o SVG não empurra a altura da linha: o painel de distribuição é quem a define */
+  .chart-fill {
+    position: relative;
+    min-height: 200px;
+  }
+  .chart-fill > * {
+    position: absolute;
+    inset: 0;
   }
 }
 

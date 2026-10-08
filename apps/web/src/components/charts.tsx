@@ -143,7 +143,16 @@ export function DualAreaTrend({
   );
 }
 
-export function Donut({ data, height = 280 }: { data: { key: string; label: string; value: number }[]; height?: number }) {
+export function Donut({
+  data,
+  height = 280,
+  labels = true
+}: {
+  data: { key: string; label: string; value: number }[];
+  height?: number;
+  /** false = só o anel, mais grosso, para quando uma legenda ao lado já traz nomes e % */
+  labels?: boolean;
+}) {
   const { colors } = useTheme();
   const layoutCache = useRef<{ key: string; map: Map<number, LabelSpot> }>({ key: "", map: new Map() });
 
@@ -236,16 +245,16 @@ export function Donut({ data, height = 280 }: { data: { key: string; label: stri
   return (
     <div className="donut">
       <ResponsiveContainer width="100%" height={height}>
-        <PieChart margin={{ top: 14, right: 14, bottom: 14, left: 14 }}>
+        <PieChart margin={labels ? { top: 14, right: 14, bottom: 14, left: 14 } : { top: 4, right: 4, bottom: 4, left: 4 }}>
           <Pie
             data={data}
             dataKey="value"
-            innerRadius="36%"
-            outerRadius="54%"
+            innerRadius={labels ? "36%" : "62%"}
+            outerRadius={labels ? "54%" : "92%"}
             paddingAngle={2.5}
             cornerRadius={5}
             stroke="none"
-            label={renderLabel}
+            label={labels ? renderLabel : false}
             labelLine={false}
             isAnimationActive={false}
           >
