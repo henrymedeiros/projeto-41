@@ -26,6 +26,10 @@ export function loadServerConfig(
     scheduler: environment.PROJETO41_SCHEDULER !== "off",
     coingeckoApiKey: environment.COINGECKO_API_KEY ?? "",
     brapiToken: environment.BRAPI_TOKEN ?? "",
-    timezone: environment.TZ ?? "America/Fortaleza"
+    timezone: environment.TZ ?? "America/Fortaleza",
+    // Ferramentas do banco de testes (zerar, espelhar a produção): só a API de testes do
+    // supervisor liga, junto com o caminho do banco de produção a espelhar
+    testTools: environment.PROJETO41_TEST_TOOLS === "true",
+    productionDatabaseUrl: environment.PROJETO41_PRODUCTION_DATABASE ?? ""
   };
 }

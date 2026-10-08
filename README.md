@@ -99,7 +99,9 @@ roda o código da pasta, frontend e API:
 
 O banco da prévia é recopiado da produção sempre que o supervisor liga (e com
 `npm run serve -- --reset-preview`), então dá para testar à vontade sem risco
-para os dados reais. Para trocar a porta, defina `PROJETO41_PREVIEW_PORT` no
+para os dados reais. Na prévia, **Configurações → Banco de testes** tem
+**Espelhar produção** (recopia os dados da produção) e **Zerar tudo** (começa
+do zero); essas opções só existem na API de testes. Para trocar a porta, defina `PROJETO41_PREVIEW_PORT` no
 `.env`; a API de testes usa a porta seguinte (`0` desliga a prévia). Log em
 `data/projeto41.log`.
 

@@ -111,11 +111,14 @@ export function App() {
   // sem resposta da API, fica o padrão: perguntar o motivo das mudanças
   const [preferences, setPreferences] = useState<Preferences>({ askReasons: true });
 
-  useEffect(() => {
-    void api<Preferences>("/preferences")
-      .then((loaded) => setPreferences({ askReasons: loaded.askReasons ?? true }))
-      .catch(() => undefined);
-  }, []);
+  const loadPreferences = useCallback(
+    () =>
+      api<Preferences>("/preferences")
+        .then((loaded) => setPreferences({ askReasons: loaded.askReasons ?? true }))
+        .catch(() => undefined),
+    []
+  );
+  useEffect(() => void loadPreferences(), [loadPreferences]);
 
   useEffect(() => {
     window.localStorage.setItem(TICKER_HIDDEN_KEY, JSON.stringify([...tickerHidden]));
@@ -358,7 +361,15 @@ export function App() {
             {page === "planning" && <PlanningPage />}
             {page === "allocation" && dashboard && <AllocationPage dashboard={dashboard} />}
             {page === "history" && <HistoryPage history={dashboard?.history ?? []} />}
-            {page === "settings" && <SettingsPage preferences={preferences} onChanged={setPreferences} />}
+            {page === "settings" && (
+              <SettingsPage
+                preferences={preferences}
+                onChanged={setPreferences}
+                onDataReplaced={async () => {
+                  await Promise.all([loadDashboard(), loadPreferences()]);
+                }}
+              />
+            )}
           </div>
         )}
       </main>

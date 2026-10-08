@@ -70,6 +70,43 @@ export function createDatabase(path: string) {
   return {
     raw,
     close: () => raw.close(),
+    /** Apaga todos os dados e volta ao estado de um banco novo (metas de alocação padrão). */
+    resetAll: () => {
+      raw.transaction(() => {
+        for (const table of userTables(raw)) raw.exec(`DELETE FROM "${table}"`);
+        raw.exec("DELETE FROM sqlite_sequence");
+        seedDefaults(raw);
+      })();
+    },
+    /**
+     * Troca todos os dados por uma cópia dos de outro banco.
+     * Copia as colunas que existem nos dois: um banco com esquema mais antigo também serve,
+     * e as colunas que ele não tem ficam com o valor padrão.
+     */
+    mirrorFrom: (sourcePath: string) => {
+      // conexão própria e só de leitura: a origem (o banco de produção) nunca é alterada
+      const source = new Database(sourcePath, { readonly: true, fileMustExist: true });
+      try {
+        const sourceTables = new Set(userTables(source));
+        raw.transaction(() => {
+          for (const table of userTables(raw)) {
+            raw.exec(`DELETE FROM "${table}"`);
+            if (!sourceTables.has(table)) continue;
+            const sourceColumns = new Set(columnNames(source, table));
+            const columns = columnNames(raw, table).filter((column) => sourceColumns.has(column));
+            const list = columns.map((column) => `"${column}"`).join(", ");
+            const insert = raw.prepare(
+              `INSERT INTO "${table}" (${list}) VALUES (${columns.map(() => "?").join(", ")})`
+            );
+            for (const row of source.prepare(`SELECT ${list} FROM "${table}"`).raw().all() as unknown[][]) {
+              insert.run(...row);
+            }
+          }
+        })();
+      } finally {
+        source.close();
+      }
+    },
     transaction: <T>(callback: () => T) => raw.transaction(callback)(),
     operations: {
       list: (portfolio?: string) =>
@@ -432,6 +469,11 @@ function migrate(db: Database.Database) {
   ensureColumn(db, "contributions", "position_id", "INTEGER");
   ensureColumn(db, "contributions", "created_at", "TEXT");
 
+  seedDefaults(db);
+}
+
+/** Metas de alocação padrão de um banco novo (só quando não há nenhuma). */
+function seedDefaults(db: Database.Database) {
   const targetCount = db
     .prepare("SELECT COUNT(*) AS count FROM allocation_targets")
     .get() as { count: number };
@@ -447,6 +489,18 @@ function migrate(db: Database.Database) {
         ('acoes_globais', 0.10);
     `);
   }
+}
+
+function userTables(db: Database.Database) {
+  return (
+    db.prepare("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all() as {
+      name: string;
+    }[]
+  ).map((row) => row.name);
+}
+
+function columnNames(db: Database.Database, table: string) {
+  return (db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map((row) => row.name);
 }
 
 function ensureColumn(db: Database.Database, table: string, column: string, type: string) {

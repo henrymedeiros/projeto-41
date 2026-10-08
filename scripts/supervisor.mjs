@@ -5,7 +5,8 @@
 // Junto, mantém uma prévia ao vivo do código da pasta, ainda sem commit:
 //   http://127.0.0.1:4141   frontend (Vite, hot reload)
 //   http://127.0.0.1:4142   API de testes (tsx watch), sem tarefas agendadas,
-//                           num banco próprio copiado da produção ao ligar
+//                           num banco próprio copiado da produção ao ligar; em
+//                           Configurações dá para zerá-lo ou espelhar a produção de novo
 //
 //   node scripts/supervisor.mjs                  roda em primeiro plano
 //   node scripts/supervisor.mjs --open           idem, e abre o navegador quando estiver no ar
@@ -301,7 +302,10 @@ const previewApi = previewApiUrl
           ...runtimeEnvironment,
           PORT: String(previewPort + 1),
           DATABASE_URL: previewDatabasePath,
-          PROJETO41_SCHEDULER: "off"
+          PROJETO41_SCHEDULER: "off",
+          // Configurações > Banco de testes: zerar e espelhar a produção (só nesta API)
+          PROJETO41_TEST_TOOLS: "true",
+          PROJETO41_PRODUCTION_DATABASE: databasePath
         }
       }
     )
