@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ChoiceDialog, Drawer, useConfirm } from "../components/dialog.js";
 import type { Choice } from "../components/dialog.js";
+import { Select } from "../components/select.js";
 import { TransferModal } from "../components/TransferModal.js";
 import type { TransferPrefill } from "../components/TransferModal.js";
 import { AssetIcon, Button, Card, Field, IconButton, MiniStat, MoneyInput, NumberInput, SectionHeading, Segmented } from "../components/ui.js";
@@ -563,13 +564,11 @@ function PositionDrawer({
     >
       <form id="position-form" className="stack position-form" onSubmit={submit}>
         <Field label="Categoria">
-          <select value={category} onChange={(event) => changeCategory(event.target.value)}>
-            {groups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.label}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={category}
+            onChange={changeCategory}
+            options={groups.map((group) => ({ value: group.id, label: group.label }))}
+          />
         </Field>
 
         <Field label="Nome">

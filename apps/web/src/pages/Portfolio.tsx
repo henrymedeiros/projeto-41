@@ -5,6 +5,7 @@ import { B3AssetSearch } from "../components/B3AssetSearch.js";
 import { CryptoAssetSearch } from "../components/CryptoAssetSearch.js";
 import { DateField } from "../components/datepicker.js";
 import { Drawer, useConfirm } from "../components/dialog.js";
+import { Select } from "../components/select.js";
 import {
   AssetIcon,
   Button,
@@ -616,22 +617,19 @@ function OperationDrawer({
             label={type === "buy" ? "De onde veio o dinheiro" : "Para onde foi o dinheiro"}
             hint={fundingHint(type, funding, positions)}
           >
-            <select value={funding} required onChange={(event) => setFunding(event.target.value)}>
-              <option value="" disabled>
-                Escolha…
-              </option>
-              <option value="external">{type === "buy" ? "Dinheiro novo (aporte)" : "Saiu da carteira (resgate)"}</option>
-              {positions.length > 0 && (
-                <optgroup label={type === "buy" ? "Saiu de uma posição" : "Foi para uma posição"}>
-                  {positions.map((position) => (
-                    <option key={position.id} value={`position:${position.id}`}>
-                      {position.name} · {fmtCurrency(position.currentValue, position.currency)}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              <option value="swap">{type === "buy" ? "Venda de outro ativo (troca)" : "Compra de outro ativo (troca)"}</option>
-            </select>
+            <Select
+              value={funding}
+              onChange={setFunding}
+              options={[
+                { value: "external", label: type === "buy" ? "Dinheiro novo (aporte)" : "Saiu da carteira (resgate)" },
+                ...positions.map((position) => ({
+                  value: `position:${position.id}`,
+                  label: `${position.name} · ${fmtCurrency(position.currentValue, position.currency)}`,
+                  group: type === "buy" ? "Saiu de uma posição" : "Foi para uma posição"
+                })),
+                { value: "swap", label: type === "buy" ? "Venda de outro ativo (troca)" : "Compra de outro ativo (troca)" }
+              ]}
+            />
           </Field>
         )}
         <div className="op-preview">

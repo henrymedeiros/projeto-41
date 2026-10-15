@@ -6,6 +6,7 @@ import { currency as fmtCurrency } from "../lib/format.js";
 import { useToast } from "../lib/toast.js";
 import type { ManualPosition } from "../lib/types.js";
 import { Modal } from "./dialog.js";
+import { Select } from "./select.js";
 import { Button, Field, MoneyInput } from "./ui.js";
 
 type Code = "BRL" | "USD";
@@ -89,11 +90,10 @@ export function TransferModal({
   const options = (exclude: string) =>
     positions
       .filter((position) => String(position.id) !== exclude)
-      .map((position) => (
-        <option key={position.id} value={position.id}>
-          {title(position)} · {fmtCurrency(position.currentValue, position.currency)}
-        </option>
-      ));
+      .map((position) => ({
+        value: String(position.id),
+        label: `${title(position)} · ${fmtCurrency(position.currentValue, position.currency)}`
+      }));
 
   return (
     <Modal title="Transferir entre posições" onClose={onClose} width={460}>
@@ -103,23 +103,25 @@ export function TransferModal({
           não é afetada.
         </p>
         <Field label="De">
-          <select value={fromId} disabled={prefill.lock === "from"} onChange={(event) => setFromId(event.target.value)}>
-            <option value="" disabled>
-              Escolha a origem…
-            </option>
-            {options(toId)}
-          </select>
+          <Select
+            value={fromId}
+            disabled={prefill.lock === "from"}
+            onChange={setFromId}
+            placeholder="Escolha a origem…"
+            options={options(toId)}
+          />
         </Field>
         <div className="transfer-arrow" aria-hidden>
           <ArrowDown size={16} />
         </div>
         <Field label="Para">
-          <select value={toId} disabled={prefill.lock === "to"} onChange={(event) => setToId(event.target.value)}>
-            <option value="" disabled>
-              Escolha o destino…
-            </option>
-            {options(fromId)}
-          </select>
+          <Select
+            value={toId}
+            disabled={prefill.lock === "to"}
+            onChange={setToId}
+            placeholder="Escolha o destino…"
+            options={options(fromId)}
+          />
         </Field>
         <Field
           label={`Valor (${code})`}

@@ -1538,9 +1538,7 @@ main {
   color: var(--text-faint);
 }
 .field input,
-.field select,
-.stack input,
-.stack select {
+.stack input {
   width: 100%;
   padding: 11px 12px;
   border-radius: 10px;
@@ -1551,7 +1549,6 @@ main {
   transition: var(--transition);
 }
 .field input:focus,
-.field select:focus,
 .stack input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
@@ -2125,6 +2122,108 @@ main {
 }
 .datepop-today:hover {
   background: var(--accent-soft);
+}
+
+/* Select custom (components/select.tsx). */
+.select {
+  position: relative;
+}
+.select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.select-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-trigger svg {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  transition: transform 0.16s ease;
+}
+.select-trigger:hover:not(:disabled) {
+  border-color: var(--text-faint);
+}
+.select-trigger:focus-visible,
+.select-trigger.open {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.select-trigger.open svg {
+  color: var(--accent-text);
+  transform: rotate(180deg);
+}
+.select-trigger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.select-placeholder {
+  color: var(--text-faint);
+}
+.select-pop {
+  position: absolute;
+  z-index: 70;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  animation: pop 0.14s ease;
+}
+.select-group {
+  padding: 10px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.select-option.grouped {
+  padding-left: 18px;
+}
+.select-option.active {
+  background: var(--surface-2);
+}
+.select-option[aria-selected="true"] {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.select-option svg {
+  flex-shrink: 0;
 }
 
 /* ---------- Dialogs ---------- */

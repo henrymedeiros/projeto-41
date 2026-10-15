@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { DateField } from "../components/datepicker.js";
 import { Drawer, useConfirm } from "../components/dialog.js";
+import { Select } from "../components/select.js";
 import {
   Button,
   Card,
@@ -358,14 +359,17 @@ function MovementDrawer({
               : "Sem posição, só registra o valor: atualize a posição você mesmo."
           }
         >
-          <select value={positionId} onChange={(event) => setPositionId(event.target.value)}>
-            <option value="">Nenhuma (só registrar)</option>
-            {positions.map((item) => (
-              <option key={item.id} value={item.id}>
-                {positionTitle(item)} · {fmtCurrency(item.currentValue, item.currency)}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={positionId}
+            onChange={setPositionId}
+            options={[
+              { value: "", label: "Nenhuma (só registrar)" },
+              ...positions.map((item) => ({
+                value: String(item.id),
+                label: `${positionTitle(item)} · ${fmtCurrency(item.currentValue, item.currency)}`
+              }))
+            ]}
+          />
         </Field>
         <Field label={`Valor (${code})`}>
           <div className="input-suffix money-input">
