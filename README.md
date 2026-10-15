@@ -158,9 +158,7 @@ Tudo é cadastrado e editado direto no app:
 - **Posições** — contas e aplicações atualizadas por você: Dólar (USD), Real
   (BRL), Reserva de Emergência, Renda Fixa e as categorias criadas na Alocação.
   O **+** de cada seção abre uma posição já naquela categoria. Cada posição
-  guarda a **instituição** onde está (banco, corretora, carteira digital); basta
-  preencher o nome **ou** a instituição. Ela também pode
-  ter rendimento (**% do CDI**, **prefixado ao ano** ou nenhum; Real e Reserva
+  pode ter rendimento (**% do CDI**, **prefixado ao ano** ou nenhum; Real e Reserva
   começam em 100% do CDI), que vira a **Renda mensal** bruta da Visão geral. Se
   o CDI não puder ser obtido, o app avisa em vermelho na Visão geral e em Posições.
 - **Alocação** — defina a meta de cada classe pelo slider ou digitando a %, crie
@@ -178,9 +176,8 @@ Tudo é cadastrado e editado direto no app:
 Recursos extras na barra superior:
 
 - **Atualizar preços** — força um novo ciclo de cotações.
-- **Olho (privacidade)** — oculta valores, quantidades e as instituições das
-  posições (nome e logo) para gravar tela / mostrar para outras pessoas;
-  porcentagens e cotações públicas continuam visíveis.
+- **Olho (privacidade)** — oculta valores e quantidades para gravar tela /
+  mostrar para outras pessoas; porcentagens e cotações públicas continuam visíveis.
 - **Tema** — alterna entre escuro e claro.
 
 Os ícones de criptos e ações são baixados automaticamente de CDNs públicos na

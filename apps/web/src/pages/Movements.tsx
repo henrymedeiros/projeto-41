@@ -25,7 +25,7 @@ type Kind = Movement["kind"];
 
 const kindLabel: Record<Kind, string> = { contribution: "Aporte", withdrawal: "Resgate" };
 const signed = (item: Movement) => (item.kind === "contribution" ? item.amount : -item.amount);
-const positionTitle = (position: ManualPosition) => position.name || position.institution || "Posição";
+const positionTitle = (position: ManualPosition) => position.name || "Posição";
 /** Hoje no fuso do navegador (toISOString daria o dia seguinte à noite no Brasil). */
 const localToday = () => new Date().toLocaleDateString("en-CA");
 

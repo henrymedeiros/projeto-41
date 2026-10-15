@@ -40,17 +40,13 @@ um novo `[Unreleased]` vazio no topo.
   por padrão em Real e Reserva) e o card **Renda mensal** (bruta) na Visão
   geral. A taxa usada para o CDI é a meta Selic vigente publicada pelo Banco
   Central (sem ajuste), atualizada com o dólar.
-- Posições: botão **+** em cada seção, que abre uma posição já na categoria, e
-  campo **Instituição** (com sugestões), usado também para o ícone da posição.
-  Basta o nome ou a instituição para cadastrar; sem nome, a instituição vira o
-  título.
-- Painel de posição reorganizado: categoria; instituição e nome; valor com a
-  moeda ao lado; rendimento em botões, com a prévia de quanto rende por mês.
+- Posições: botão **+** em cada seção, que abre uma posição já na categoria. O
+  ícone da posição vem do nome dela (ex.: Nubank, Wise).
+- Painel de posição reorganizado: categoria; nome; valor com a moeda ao lado;
+  rendimento em botões, com a prévia de quanto rende por mês.
 - Tela de Posições: resumo no topo (total, renda mensal, quantidade), total de
   cada seção sempre em reais (com o valor em dólar abaixo quando houver) e seção
   vazia com o botão "Adicionar posição".
-- O modo privacidade (olho) também oculta as instituições das posições, inclusive
-  o logo.
 - Falha ao obter o CDI aparece explicitamente (Visão geral e Posições); a renda
   mensal segue com o último valor obtido, e a data dele é informada.
 - Backup diário criptografado (AES-256-GCM, senha via scrypt) numa pasta

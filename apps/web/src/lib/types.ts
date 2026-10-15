@@ -81,7 +81,6 @@ export type ManualPosition = {
   currentValue: number;
   currency: "BRL" | "USD";
   notes?: string;
-  institution?: string | null;
   yieldType: "cdi" | "fixed" | "none";
   yieldRate: number;
 };

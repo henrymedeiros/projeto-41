@@ -29,7 +29,7 @@ const movementRow = (entry: MovementInput) => ({
   notes: entry.notes ?? null
 });
 
-export type StoredPosition = Omit<ManualPosition, "institution"> & { id: number; institution: string | null };
+export type StoredPosition = ManualPosition & { id: number };
 
 type SnapshotInput = {
   date: string;
@@ -167,7 +167,7 @@ export function createDatabase(path: string) {
         raw
           .prepare(
             `SELECT id, category, name, invested, current_value AS currentValue,
-             currency, notes, institution, yield_type AS yieldType, yield_rate AS yieldRate
+             currency, notes, yield_type AS yieldType, yield_rate AS yieldRate
              FROM manual_positions ORDER BY category, id`
           )
           .all() as StoredPosition[],
@@ -175,7 +175,7 @@ export function createDatabase(path: string) {
         raw
           .prepare(
             `SELECT id, category, name, invested, current_value AS currentValue,
-             currency, notes, institution, yield_type AS yieldType, yield_rate AS yieldRate
+             currency, notes, yield_type AS yieldType, yield_rate AS yieldRate
              FROM manual_positions WHERE id=?`
           )
           .get(id) as StoredPosition | undefined,
@@ -191,14 +191,13 @@ export function createDatabase(path: string) {
           currency: "BRL",
           yieldType: "none",
           yieldRate: 0,
-          ...position,
-          institution: position.institution?.trim() || null
+          ...position
         };
         if (position.id) {
           raw
             .prepare(
               `UPDATE manual_positions SET category=@category, name=@name, invested=@invested,
-               current_value=@currentValue, currency=@currency, notes=@notes, institution=@institution,
+               current_value=@currentValue, currency=@currency, notes=@notes,
                yield_type=@yieldType, yield_rate=@yieldRate WHERE id=@id`
             )
             .run(values);
@@ -207,8 +206,8 @@ export function createDatabase(path: string) {
         const result = raw
           .prepare(
             `INSERT INTO manual_positions
-             (category, name, invested, current_value, currency, notes, institution, yield_type, yield_rate)
-             VALUES (@category, @name, @invested, @currentValue, @currency, @notes, @institution, @yieldType, @yieldRate)`
+             (category, name, invested, current_value, currency, notes, yield_type, yield_rate)
+             VALUES (@category, @name, @invested, @currentValue, @currency, @notes, @yieldType, @yieldRate)`
           )
           .run(values);
         return Number(result.lastInsertRowid);
@@ -412,7 +411,6 @@ function migrate(db: Database.Database) {
       current_value REAL NOT NULL,
       currency TEXT NOT NULL CHECK(currency IN ('BRL','USD')),
       notes TEXT,
-      institution TEXT,
       yield_type TEXT NOT NULL DEFAULT 'none',
       yield_rate REAL NOT NULL DEFAULT 0
     );
@@ -460,9 +458,14 @@ function migrate(db: Database.Database) {
   // Rendimento das posições: as que já existiam em Real e Reserva começam em 100% do CDI.
   const addedYield = ensureColumn(db, "manual_positions", "yield_type", "TEXT NOT NULL DEFAULT 'none'");
   ensureColumn(db, "manual_positions", "yield_rate", "REAL NOT NULL DEFAULT 0");
-  ensureColumn(db, "manual_positions", "institution", "TEXT");
   if (addedYield) {
     db.exec("UPDATE manual_positions SET yield_type='cdi', yield_rate=1 WHERE category IN ('cash','reserve')");
+  }
+  // A instituição saiu das posições: a que só tinha instituição fica com ela como nome.
+  if (hasColumn(db, "manual_positions", "institution")) {
+    db.exec(`UPDATE manual_positions SET name=TRIM(institution)
+             WHERE TRIM(name)='' AND TRIM(COALESCE(institution, ''))<>''`);
+    db.exec("ALTER TABLE manual_positions DROP COLUMN institution");
   }
   // Aportes viraram movimentações: os que já existiam são aportes, sem posição.
   ensureColumn(db, "contributions", "kind", "TEXT NOT NULL DEFAULT 'contribution'");
@@ -503,9 +506,13 @@ function columnNames(db: Database.Database, table: string) {
   return (db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map((row) => row.name);
 }
 
-function ensureColumn(db: Database.Database, table: string, column: string, type: string) {
+function hasColumn(db: Database.Database, table: string, column: string) {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
-  if (columns.some((entry) => entry.name === column)) return false;
+  return columns.some((entry) => entry.name === column);
+}
+
+function ensureColumn(db: Database.Database, table: string, column: string, type: string) {
+  if (hasColumn(db, table, column)) return false;
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   return true;
 }

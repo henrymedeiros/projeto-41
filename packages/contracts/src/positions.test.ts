@@ -18,27 +18,13 @@ describe("position yield", () => {
   });
 });
 
-describe("position name and institution", () => {
+describe("position name", () => {
   const base = { category: "cash", currentValue: 100, currency: "BRL" };
 
-  it("needs only one of the two", () => {
-    expect(manualPositionSchema.parse({ ...base, name: "Conta" })).toMatchObject({ name: "Conta" });
-    expect(manualPositionSchema.parse({ ...base, institution: "Nubank" })).toMatchObject({ name: "", institution: "Nubank" });
-    expect(manualPositionSchema.parse({ ...base, name: "  ", institution: "Wise" })).toMatchObject({ name: "", institution: "Wise" });
-  });
-
-  it("rejects a position without name and institution", () => {
-    expect(() => manualPositionSchema.parse(base)).toThrow("nome ou a instituição");
-    expect(() => manualPositionSchema.parse({ ...base, name: " ", institution: " " })).toThrow("nome ou a instituição");
-  });
-});
-
-describe("position institution", () => {
-  it("is optional, trimmed and kept short", () => {
-    const base = { category: "cash", name: "Conta", currentValue: 100, currency: "BRL" };
-    expect(manualPositionSchema.parse(base).institution).toBeUndefined();
-    expect(manualPositionSchema.parse({ ...base, institution: "  Nubank " }).institution).toBe("Nubank");
-    expect(() => manualPositionSchema.parse({ ...base, institution: "x".repeat(61) })).toThrow();
+  it("is required and trimmed", () => {
+    expect(manualPositionSchema.parse({ ...base, name: "  Conta " })).toMatchObject({ name: "Conta" });
+    expect(() => manualPositionSchema.parse(base)).toThrow();
+    expect(() => manualPositionSchema.parse({ ...base, name: " " })).toThrow("Informe o nome da posição");
   });
 });
 

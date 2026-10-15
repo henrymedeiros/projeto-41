@@ -15,7 +15,7 @@ const items = [
   ...b3.map((key) => ({ kind: "b3" as IconKind, key })),
   ...db.positions
     .list()
-    .map((position) => ({ kind: "institution" as IconKind, key: position.institution || position.name }))
+    .map((position) => ({ kind: "institution" as IconKind, key: position.name }))
 ];
 
 const downloaded = await iconService.prefetch(items);

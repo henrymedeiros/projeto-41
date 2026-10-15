@@ -79,15 +79,20 @@ describe("database", () => {
     expect(db.cryptoAssets.get("AVAX")?.slug).toBe("avalanche");
   });
 
-  it("stores where a position is held", () => {
-    db = createDatabase(":memory:");
-    db.positions.upsert({ category: "cash", name: "Conta", currentValue: 10, currency: "BRL", institution: "Nubank" });
-    db.positions.upsert({ category: "dollar", name: "Reserva USD", currentValue: 5, currency: "USD" });
+  it("names a position by its institution and drops the column when upgrading", () => {
+    temporaryDirectory = mkdtempSync(join(tmpdir(), "projeto41-db-"));
+    const databasePath = join(temporaryDirectory, "portfolio.sqlite");
+    db = createDatabase(databasePath);
+    db.raw.exec("ALTER TABLE manual_positions ADD COLUMN institution TEXT");
+    db.raw.exec(`INSERT INTO manual_positions (category, name, current_value, currency, institution) VALUES
+      ('cash', 'Conta', 10, 'BRL', 'Nubank'), ('dollar', '', 5, 'USD', ' Metamask '), ('dollar', 'Reserva USD', 5, 'USD', NULL)`);
+    db.close();
 
-    expect(db.positions.list().map((position) => [position.name, position.institution])).toEqual([
-      ["Conta", "Nubank"],
-      ["Reserva USD", null]
-    ]);
+    db = createDatabase(databasePath);
+
+    expect(db.positions.list().map((position) => position.name)).toEqual(["Conta", "Metamask", "Reserva USD"]);
+    const columns = db.raw.prepare("PRAGMA table_info(manual_positions)").all() as { name: string }[];
+    expect(columns.map((column) => column.name)).not.toContain("institution");
   });
 
   it("stores the yield of a position", () => {

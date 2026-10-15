@@ -7,7 +7,7 @@ import { TransferModal } from "../components/TransferModal.js";
 import type { TransferPrefill } from "../components/TransferModal.js";
 import { AssetIcon, Button, Card, Field, IconButton, MiniStat, MoneyInput, NumberInput, SectionHeading, Segmented } from "../components/ui.js";
 import { api } from "../lib/api.js";
-import { currency as fmtCurrency, money, percent, privateText, valuesMasked } from "../lib/format.js";
+import { currency as fmtCurrency, money, percent } from "../lib/format.js";
 import { institutionIconUrl } from "../lib/icons.js";
 import { useToast } from "../lib/toast.js";
 import type { AllocationTarget, ManualPosition, MonthlyIncome, PositionChange, ReturnBase } from "../lib/types.js";
@@ -33,30 +33,6 @@ const defaultYield = (category: string): { yieldType: YieldType; yieldRate: numb
 const defaultCurrency = (category: string): "BRL" | "USD" => (category === "dollar" ? "USD" : "BRL");
 
 const rateNumber = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
-
-// Sugestões do campo Instituição (além das que você já usou); dá para digitar qualquer outra.
-const commonInstitutions = [
-  "Nubank", "Inter", "Itaú", "Bradesco", "Banco do Brasil", "Caixa", "Santander", "C6 Bank",
-  "BTG Pactual", "XP", "Rico", "Clear", "PicPay", "Mercado Pago", "PagBank",
-  "Wise", "Nomad", "Avenue", "Binance"
-];
-
-/** Título da posição: o nome, ou a instituição quando ela não tem nome. */
-const positionTitle = (position: Pick<ManualPosition, "name" | "institution">) =>
-  position.name || position.institution || "";
-
-/** Como a lista mostra a posição; no modo privacidade a instituição (e o logo dela) some. */
-function shownPosition(position: ManualPosition) {
-  const institution = position.institution ? privateText(position.institution) : "";
-  const hideLogo = valuesMasked() && Boolean(position.institution);
-  return {
-    title: position.name || institution,
-    // sem nome, a instituição já é o título
-    institutionDetail: position.name ? institution : "",
-    iconSrc: hideLogo ? undefined : institutionIconUrl(position.institution || position.name),
-    iconLabel: hideLogo ? institution : position.institution || position.name
-  };
-}
 
 // O que uma mudança de valor representa: só rendimento/perda conta na rentabilidade.
 const raiseChoices: Choice<PositionChange>[] = [
@@ -138,13 +114,6 @@ export function PositionsPage({
     ],
     [customCategories]
   );
-  const institutions = useMemo(
-    () =>
-      [...new Set([...positions.map((position) => position.institution ?? ""), ...commonInstitutions])]
-        .filter(Boolean)
-        .sort((a, b) => a.localeCompare(b, "pt-BR")),
-    [positions]
-  );
   const monthlyById = useMemo(
     () => new Map((income?.items ?? []).map((item) => [item.id, item.monthlyBrl])),
     [income]
@@ -163,7 +132,7 @@ export function PositionsPage({
     }
     const ok = await confirm({
       title: "Excluir posição",
-      message: `Remover "${positionTitle(position)}"?`,
+      message: `Remover "${position.name}"?`,
       tone: "danger",
       confirmLabel: "Excluir"
     });
@@ -255,9 +224,7 @@ export function PositionsPage({
                   const change =
                     position.invested > 0 ? position.currentValue / position.invested - 1 : 0;
                   const monthly = monthlyById.get(position.id) ?? 0;
-                  const shown = shownPosition(position);
                   const details = [
-                    shown.institutionDetail,
                     position.currency,
                     yieldLabel(position),
                     monthly > 0 ? `${money(monthly)}/mês` : ""
@@ -265,9 +232,9 @@ export function PositionsPage({
                   return (
                     <button key={position.id} className="position-item" onClick={() => setEditing(position)}>
                       <div className="position-item-main">
-                        <AssetIcon src={shown.iconSrc} label={shown.iconLabel} />
+                        <AssetIcon src={institutionIconUrl(position.name)} label={position.name} />
                         <div className="position-item-name">
-                          <strong>{shown.title}</strong>
+                          <strong>{position.name}</strong>
                           <small>{details.join(" · ")}</small>
                         </div>
                       </div>
@@ -300,7 +267,6 @@ export function PositionsPage({
       {editing && (
         <PositionDrawer
           groups={groups}
-          institutions={institutions}
           initial={editing}
           positions={positions}
           cdiAnnual={income?.cdiAnnual ?? null}
@@ -325,7 +291,7 @@ export function PositionsPage({
 
       {deleting && (
         <ChoiceDialog
-          title={`Excluir "${positionTitle(deleting)}"`}
+          title={`Excluir "${deleting.name}"`}
           message={`O que aconteceu com os ${fmtCurrency(deleting.currentValue, deleting.currency)} desta posição?`}
           choices={deleteChoices(Boolean(returnBase?.manual))}
           onChoose={(change) => {
@@ -381,7 +347,6 @@ const toNumber = (text: string) => Number(text.replace(",", "."));
 
 function PositionDrawer({
   groups,
-  institutions,
   initial,
   positions,
   cdiAnnual,
@@ -393,7 +358,6 @@ function PositionDrawer({
   onDelete
 }: {
   groups: Group[];
-  institutions: string[];
   initial: Partial<ManualPosition>;
   positions: ManualPosition[];
   cdiAnnual: number | null;
@@ -414,7 +378,6 @@ function PositionDrawer({
   const [category, setCategory] = useState(initialCategory);
   const [currencyCode, setCurrencyCode] = useState<"BRL" | "USD">(initial.currency ?? defaultCurrency(initialCategory));
   const [name, setName] = useState(initial.name ?? "");
-  const [institution, setInstitution] = useState(initial.institution ?? "");
   // numa posição nova os valores começam vazios: não é preciso apagar um "0" antes de digitar
   const [invested, setInvested] = useState(initial.invested ? String(initial.invested) : "");
   const [currentValue, setCurrentValue] = useState(initial.currentValue ? String(initial.currentValue) : "");
@@ -472,8 +435,8 @@ function PositionDrawer({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!name.trim() && !institution.trim()) {
-      toast.notify("Informe a instituição ou o nome da posição", "error");
+    if (!name.trim()) {
+      toast.notify("Informe o nome da posição", "error");
       return;
     }
     const rate = yieldType === "none" ? 0 : toNumber(yieldPercent) / 100;
@@ -484,7 +447,6 @@ function PositionDrawer({
     const payload = {
       category,
       name: name.trim(),
-      institution: institution.trim() || undefined,
       invested: showInvested ? toNumber(invested) || 0 : 0,
       currentValue: toNumber(currentValue) || 0,
       currency: currencyCode,
@@ -610,26 +572,14 @@ function PositionDrawer({
           </select>
         </Field>
 
-        <div className="position-form-group">
-          <Field label="Instituição">
-            <input
-              value={institution}
-              maxLength={60}
-              list="position-institutions"
-              autoFocus
-              placeholder="Ex.: Nubank, XP, Wise"
-              onChange={(event) => setInstitution(event.target.value)}
-            />
-            <datalist id="position-institutions">
-              {institutions.map((option) => (
-                <option key={option} value={option} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Nome" hint="Preencha a instituição, o nome ou os dois.">
-            <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Caixinha, Reserva" />
-          </Field>
-        </div>
+        <Field label="Nome">
+          <input
+            value={name}
+            autoFocus
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Ex.: Nubank, Caixinha, Reserva"
+          />
+        </Field>
 
         <div className="position-form-group">
           <div className="field">

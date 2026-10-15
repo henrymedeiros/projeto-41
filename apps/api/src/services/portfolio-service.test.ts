@@ -209,14 +209,6 @@ describe("monthly income", () => {
     expect(buildDashboard(db).monthlyIncome.potentialBrl).toBe(0);
   });
 
-  it("names an income item by its institution when the position has no name", () => {
-    db = createDatabase(":memory:");
-    db.prices.upsert({ symbol: "CDI", currency: "BRL", price: 0.1375, provider: "bcb", marketTime: null, fetchedAt: "2026-10-04T00:00:00Z", error: null });
-    db.positions.upsert({ category: "cash", name: "", institution: "Nubank", currentValue: 1000, currency: "BRL", yieldType: "cdi", yieldRate: 1 });
-
-    expect(buildDashboard(db).monthlyIncome.items).toMatchObject([{ name: "Nubank" }]);
-  });
-
   it("keeps using the last CDI but flags it when the latest fetch failed", () => {
     db = createDatabase(":memory:");
     db.prices.upsert({ symbol: "CDI", currency: "BRL", price: 0.1365, provider: "bcb", marketTime: "2026-09-17T03:00:00Z", fetchedAt: "2026-10-04T00:00:00Z", error: null });

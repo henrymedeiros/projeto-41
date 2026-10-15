@@ -22,7 +22,7 @@ export type TransferPrefill = {
   lockAmount?: boolean;
 };
 
-const title = (position: ManualPosition) => position.name || position.institution || "Posição";
+const title = (position: ManualPosition) => position.name || "Posição";
 
 /**
  * Transferência entre posições: sai de uma e entra na outra de uma vez, então o patrimônio

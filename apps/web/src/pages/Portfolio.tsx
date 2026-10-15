@@ -625,7 +625,7 @@ function OperationDrawer({
                 <optgroup label={type === "buy" ? "Saiu de uma posição" : "Foi para uma posição"}>
                   {positions.map((position) => (
                     <option key={position.id} value={`position:${position.id}`}>
-                      {position.name || position.institution} · {fmtCurrency(position.currentValue, position.currency)}
+                      {position.name} · {fmtCurrency(position.currentValue, position.currency)}
                     </option>
                   ))}
                 </optgroup>
@@ -667,7 +667,7 @@ function fundingHint(type: "buy" | "sell", value: string, positions: ManualPosit
   if (value === "swap") return "Nada é registrado: o dinheiro só trocou de ativo.";
   const position = positions.find((item) => `position:${item.id}` === value);
   if (position) {
-    const title = position.name || position.institution;
+    const title = position.name;
     return type === "buy" ? `O valor sai do saldo de ${title}.` : `O valor entra no saldo de ${title}.`;
   }
   return "Assim a rentabilidade não conta dinheiro novo como ganho.";

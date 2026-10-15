@@ -545,7 +545,6 @@ describe("position yield", () => {
       payload: {
         category: "cash",
         name: "Conta",
-        institution: "Nubank",
         invested: 0,
         currentValue: 100,
         currency: "BRL",
@@ -556,24 +555,24 @@ describe("position yield", () => {
     const listed = await app.inject({ method: "GET", url: "/api/positions" });
 
     expect(created.statusCode).toBe(201);
-    expect(listed.json()).toMatchObject([{ name: "Conta", institution: "Nubank", yieldType: "cdi", yieldRate: 1.1 }]);
+    expect(listed.json()).toMatchObject([{ name: "Conta", yieldType: "cdi", yieldRate: 1.1 }]);
     await app.close();
   });
 });
 
-describe("position name or institution", () => {
+describe("position name", () => {
   const position = { category: "cash", currentValue: 100, currency: "BRL" };
 
-  it("saves a position with only the institution, and refuses one with neither", async () => {
+  it("refuses a position without a name", async () => {
     db = createDatabase(":memory:");
     const app = buildApp({ db, priceService: { runAll: async () => [] } });
 
-    const onlyInstitution = await app.inject({ method: "POST", url: "/api/positions", payload: { ...position, institution: "Nubank" } });
-    const neither = await app.inject({ method: "POST", url: "/api/positions", payload: position });
+    const named = await app.inject({ method: "POST", url: "/api/positions", payload: { ...position, name: "Nubank" } });
+    const unnamed = await app.inject({ method: "POST", url: "/api/positions", payload: { ...position, name: " " } });
 
-    expect(onlyInstitution.statusCode).toBe(201);
-    expect(neither.statusCode).toBe(400);
-    expect(db.positions.list()).toMatchObject([{ name: "", institution: "Nubank" }]);
+    expect(named.statusCode).toBe(201);
+    expect(unnamed.statusCode).toBe(400);
+    expect(db.positions.list()).toMatchObject([{ name: "Nubank" }]);
     await app.close();
   });
 });

@@ -179,7 +179,7 @@ function buildMonthlyIncome(
     .filter((position) => position.yieldType !== "none" && position.currentValue > 0)
     .map((position) => ({
       id: position.id,
-      name: position.name || position.institution || "",
+      name: position.name,
       category: position.category,
       monthlyBrl: positionMonthlyIncome(
         toBrl(position),

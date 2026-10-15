@@ -21,7 +21,7 @@ function convert(db: AppDatabase, amount: number, from: Currency, to: Currency) 
   return from === "USD" ? amount * rate : amount / rate;
 }
 
-const positionTitle = (position: StoredPosition) => position.name || position.institution || "posição";
+const positionTitle = (position: StoredPosition) => position.name || "posição";
 
 function findPosition(db: AppDatabase, id: number) {
   const position = db.positions.get(id);
