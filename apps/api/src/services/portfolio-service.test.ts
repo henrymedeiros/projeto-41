@@ -210,7 +210,7 @@ describe("monthly income", () => {
     // SOL: 10 × 200 USD × 5 = 10.000 BRL a 7% a.a. composto; ITSA4: 12.000 BRL × 8% ÷ 12 = 80
     const sol = 10_000 * (1.07 ** (1 / 12) - 1);
     expect(portfolios.crypto[0]).toMatchObject({ yield: { rate: 0.07, period: "year" } });
-    expect(portfolios.crypto[0].monthlyIncomeBrl).toBeCloseTo(sol, 6);
+    expect(portfolios.crypto[0]?.monthlyIncomeBrl).toBeCloseTo(sol, 6);
     expect(portfolios.b3.find((asset) => asset.asset === "ITSA4")?.monthlyIncomeBrl).toBeCloseTo(80, 6);
     expect(portfolios.b3.find((asset) => asset.asset === "PETR4")).toMatchObject({ yield: null, monthlyIncomeBrl: 0 });
     expect(monthlyIncome.items).toEqual(
