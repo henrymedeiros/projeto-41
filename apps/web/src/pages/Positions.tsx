@@ -116,9 +116,14 @@ export function PositionsPage({
     [customCategories]
   );
   const monthlyById = useMemo(
-    () => new Map((income?.items ?? []).map((item) => [item.id, item.monthlyBrl])),
+    () =>
+      new Map(
+        (income?.items ?? []).flatMap((item) => (item.source === "position" ? [[item.id, item.monthlyBrl] as const] : []))
+      ),
     [income]
   );
+  // só a renda das posições: a dos ativos (staking, dividendos) aparece nas carteiras
+  const positionsIncome = [...monthlyById.values()].reduce((sum, value) => sum + value, 0);
 
   // tudo em reais (dólar pela cotação do dia), para somar seções e comparar
   const toBrl = (position: ManualPosition) => position.currentValue * (position.currency === "USD" ? usdBrl : 1);
@@ -183,7 +188,7 @@ export function PositionsPage({
 
       <div className="summary-row stagger">
         <MiniStat label="Total em posições" value={money(totalBrl)} />
-        <MiniStat label="Renda mensal (bruta)" value={money(income?.totalBrl ?? 0)} tone="positive-text" />
+        <MiniStat label="Renda mensal (bruta)" value={money(positionsIncome)} tone="positive-text" />
         <MiniStat label="Posições" value={String(positions.length)} />
       </div>
 

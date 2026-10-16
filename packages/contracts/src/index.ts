@@ -58,6 +58,13 @@ export function defaultPositionYield(category: string) {
     : { yieldType: "none" as const, yieldRate: 0 };
 }
 
+// Rendimento de um ativo das carteiras (APY de staking, dividend yield): taxa como fração
+// (0.08 = 8%) ao ano ou ao mês. Taxa 0 = sem rendimento.
+export const assetYieldSchema = z.object({
+  rate: z.number().min(0).max(10),
+  period: z.enum(["year", "month"]).default("year")
+});
+
 // Movimentação: dinheiro que entrou (aporte) ou saiu (resgate) da carteira. Não conta na
 // rentabilidade. O valor gravado é sempre em BRL.
 export const movementKindSchema = z.enum(["contribution", "withdrawal"]);
@@ -100,5 +107,6 @@ export type MovementKind = z.infer<typeof movementKindSchema>;
 export type PositionChange = z.infer<typeof positionChangeSchema>;
 export type OperationFunding = z.infer<typeof operationFundingSchema>;
 export type Portfolio = z.infer<typeof portfolioSchema>;
+export type AssetYield = z.infer<typeof assetYieldSchema>;
 export type Currency = z.infer<typeof currencySchema>;
 

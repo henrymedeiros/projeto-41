@@ -13,6 +13,15 @@ um novo `[Unreleased]` vazio no topo.
 
 ### Added
 
+- Rendimento dos ativos das carteiras: coluna **Staking** (cripto) e **Dividend
+  yield** (B3), editada na própria linha em % a.a. ou % a.m. (vazio ou 0
+  remove). A renda estimada de cada ativo entra na **Renda mensal** da Visão
+  geral e no novo card de renda mensal de cada carteira. O APY anual é composto
+  mês a mês; o dividend yield anual é dividido por 12 e aparece como "média
+  estimada", porque os proventos caem em datas irregulares. A renda potencial a
+  100% do CDI continua considerando só as posições. API:
+  `PUT /api/asset-yields/:portfolio/:asset`; o rendimento também sai em
+  `GET /api/export` (`assetYields`).
 - Histórico: botão "Exportar CSV" baixa os snapshots diários
   (`GET /api/export/history.csv`) com data, patrimônio em BRL, variação diária
   e uma coluna por categoria.

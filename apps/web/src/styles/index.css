@@ -1440,6 +1440,45 @@ main {
   color: var(--text);
   text-align: right;
 }
+/* rendimento do ativo (staking / dividend yield): taxa e, embaixo, a renda do mês */
+.inline-yield {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.inline-yield .inline-input {
+  width: 72px;
+}
+.inline-yield-period {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.inline-yield-period:hover {
+  color: var(--text);
+}
+.inline-yield-value {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+.inline-yield-value small {
+  color: var(--positive);
+  font-size: 11.5px;
+}
+.inline-yield-empty {
+  color: var(--text-faint);
+}
+.portfolio .summary-row {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
 
 .positive-text {
   color: var(--positive) !important;

@@ -25,9 +25,11 @@ import { api } from "../lib/api.js";
 import { currency as fmtCurrency, currencyRaw, decimal, longDate, money, percent } from "../lib/format.js";
 import { portfolioIconUrl } from "../lib/icons.js";
 import { useToast } from "../lib/toast.js";
-import type { Asset, CryptoSearchResult, ManualPosition, Operation, ReturnBase } from "../lib/types.js";
+import type { Asset, AssetYield, CryptoSearchResult, ManualPosition, Operation, ReturnBase } from "../lib/types.js";
 
-type SortKey = "asset" | "quantity" | "averagePrice" | "price" | "marketValueBrl" | "totalReturn";
+type SortKey = "asset" | "quantity" | "averagePrice" | "price" | "marketValueBrl" | "monthlyIncomeBrl" | "totalReturn";
+
+const rateNumber = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 
 export function PortfolioPage({
   title,
@@ -74,6 +76,7 @@ export function PortfolioPage({
   const totalInvested = held.reduce((sum, asset) => sum + asset.invested * (isCrypto ? 0 : 1), 0);
   const totalSold = assets.reduce((sum, asset) => sum + asset.soldValue, 0);
   const totalDividends = assets.reduce((sum, asset) => sum + asset.dividends, 0);
+  const totalIncome = held.reduce((sum, asset) => sum + asset.monthlyIncomeBrl, 0);
 
   const visible = useMemo(() => {
     const term = search.trim().toUpperCase();
@@ -157,6 +160,16 @@ export function PortfolioPage({
     toast.notify("Dividendos atualizados");
   }
 
+  async function saveYield(asset: string, assetYield: AssetYield) {
+    try {
+      await api(`/asset-yields/${portfolio}/${asset}`, { method: "PUT", body: JSON.stringify(assetYield) });
+      await onChanged();
+      toast.notify(assetYield.rate > 0 ? "Rendimento atualizado" : "Rendimento removido");
+    } catch (error) {
+      toast.notify(error instanceof Error ? error.message : "Falha ao salvar o rendimento", "error");
+    }
+  }
+
   return (
     <div className="portfolio">
       <SectionHeading title={title} subtitle={subtitle}>
@@ -207,6 +220,11 @@ export function PortfolioPage({
           label={isCrypto ? "Operações" : "Dividendos"}
           value={isCrypto ? String(operations.length) : money(totalDividends)}
         />
+        <MiniStat
+          label={isCrypto ? "Renda mensal (staking)" : "Renda mensal (média)"}
+          value={money(totalIncome)}
+          tone={totalIncome > 0 ? "positive-text" : ""}
+        />
       </div>
 
       <Panel
@@ -224,6 +242,13 @@ export function PortfolioPage({
                 <SortableTh label="Preço atual" k="price" sort={sort} onSort={toggleSort} align="right" />
                 <SortableTh label="Saldo" k="marketValueBrl" sort={sort} onSort={toggleSort} align="right" />
                 {!isCrypto && <th className="right">Dividendos</th>}
+                <SortableTh
+                  label={isCrypto ? "Staking" : "Dividend yield"}
+                  k="monthlyIncomeBrl"
+                  sort={sort}
+                  onSort={toggleSort}
+                  align="right"
+                />
                 <SortableTh label="Retorno" k="totalReturn" sort={sort} onSort={toggleSort} align="right" />
                 <th className="right">% carteira</th>
               </tr>
@@ -248,6 +273,19 @@ export function PortfolioPage({
                       <InlineMoney value={asset.dividends} onSave={(value) => saveDividend(asset.asset, value)} />
                     </td>
                   )}
+                  <td className="right">
+                    <InlineYield
+                      value={asset.yield}
+                      monthlyBrl={asset.monthlyIncomeBrl}
+                      label={`${isCrypto ? "APY do staking" : "Dividend yield"} de ${asset.asset}`}
+                      hint={
+                        isCrypto
+                          ? "APY do staking: renda estimada sobre o saldo atual"
+                          : "Dividend yield (proventos de 12 meses ÷ preço). Média mensal: os proventos caem em datas irregulares"
+                      }
+                      onSave={(value) => saveYield(asset.asset, value)}
+                    />
+                  </td>
                   <td className="right">
                     <ReturnPill value={asset.totalReturn} />
                   </td>
@@ -819,6 +857,95 @@ function InlineMoney({ value, onSave }: { value: number; onSave: (value: number)
   return (
     <button className="inline-value" onClick={() => setEditing(true)}>
       {money(value)}
+    </button>
+  );
+}
+
+/** Taxa do ativo editada na linha: % digitado e o período (a.a. / a.m.); vazio ou 0 remove. */
+function InlineYield({
+  value,
+  monthlyBrl,
+  label,
+  hint,
+  onSave
+}: {
+  value: AssetYield | null;
+  monthlyBrl: number;
+  label: string;
+  hint: string;
+  onSave: (value: AssetYield) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [period, setPeriod] = useState<AssetYield["period"]>("year");
+  // Enter/Esc fecham o editor e o blur que vem depois não pode salvar de novo
+  const closed = useRef(false);
+
+  function open() {
+    closed.current = false;
+    setDraft(value ? rateNumber.format(value.rate * 100) : "");
+    setPeriod(value?.period ?? "year");
+    setEditing(true);
+  }
+
+  function close(save: boolean) {
+    if (closed.current) return;
+    closed.current = true;
+    setEditing(false);
+    if (!save) return;
+    // aceita "8,5" (pt-BR) e "8.5"
+    const typed = draft.trim();
+    const percentValue = typed ? Number(typed.includes(",") ? typed.replace(/\./g, "").replace(",", ".") : typed) : 0;
+    if (!Number.isFinite(percentValue) || percentValue < 0) return;
+    const rate = round(percentValue / 100);
+    const unchanged = rate === (value?.rate ?? 0) && (rate === 0 || period === value?.period);
+    if (!unchanged) onSave({ rate, period });
+  }
+
+  if (editing) {
+    return (
+      <div
+        className="inline-yield"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") close(true);
+          if (event.key === "Escape") close(false);
+        }}
+      >
+        <input
+          className="inline-input"
+          autoFocus
+          inputMode="decimal"
+          placeholder="0"
+          aria-label={label}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <button
+          type="button"
+          className="inline-yield-period"
+          title="Alternar entre ao ano e ao mês"
+          // mantém o foco no campo: clicar aqui não fecha o editor
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setPeriod((current) => (current === "year" ? "month" : "year"))}
+        >
+          {period === "year" ? "% a.a." : "% a.m."}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button className="inline-value inline-yield-value" title={hint} aria-label={label} onClick={open}>
+      {value ? (
+        <>
+          {rateNumber.format(value.rate * 100)}% {value.period === "year" ? "a.a." : "a.m."}
+          <small>{money(monthlyBrl)}/mês</small>
+        </>
+      ) : (
+        <span className="inline-yield-empty">definir</span>
+      )}
     </button>
   );
 }

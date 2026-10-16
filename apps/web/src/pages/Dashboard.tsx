@@ -39,14 +39,18 @@ export function filterHistory<T extends { date: string }>(history: T[], range: R
   return history.filter((item) => item.date >= iso);
 }
 
-// Renda mensal bruta das posições; o CDI usado (ou a falha ao buscá-lo) vai na legenda.
+// Renda mensal bruta das posições e dos ativos; o CDI usado (ou a falha ao buscá-lo) vai na
+// legenda. Com dividendos, avisa que é média: os proventos caem em datas irregulares.
 function incomeDetail(data: Dashboard) {
   const income = data.monthlyIncome;
   if (income?.cdiUnavailable) {
     return <span className="negative-text">Não foi possível recuperar os dados do CDI</span>;
   }
-  if (!income || income.items.length === 0) return "bruta · defina o rendimento em Posições";
-  return income.cdiAnnual !== null ? `bruta · meta Selic ${percent(income.cdiAnnual)} a.a.` : "bruta";
+  if (!income || income.items.length === 0) return "bruta · defina o rendimento em Posições ou nas carteiras";
+  const parts = ["bruta"];
+  if (income.items.some((item) => item.source === "asset" && item.portfolio === "b3")) parts.push("média estimada");
+  if (income.cdiAnnual !== null && income.items.some((item) => item.source === "position")) parts.push(`meta Selic ${percent(income.cdiAnnual)} a.a.`);
+  return parts.join(" · ");
 }
 
 export function DashboardPage({ data, onOpenAllocation }: { data: Dashboard; onOpenAllocation: () => void }) {

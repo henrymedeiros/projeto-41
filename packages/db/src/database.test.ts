@@ -110,6 +110,21 @@ describe("database", () => {
     expect(db.positions.list()).toMatchObject([{ id, yieldType: "fixed", yieldRate: 0.12 }]);
   });
 
+  it("stores the yield of an asset per portfolio and forgets it on removal", () => {
+    db = createDatabase(":memory:");
+    db.assetYields.set("b3", "ITSA4", { rate: 0.08, period: "year" });
+    db.assetYields.set("crypto", "ITSA4", { rate: 0.01, period: "month" });
+    db.assetYields.set("b3", "ITSA4", { rate: 0.09, period: "year" });
+
+    expect(db.assetYields.list()).toEqual([
+      { portfolio: "b3", asset: "ITSA4", rate: 0.09, period: "year" },
+      { portfolio: "crypto", asset: "ITSA4", rate: 0.01, period: "month" }
+    ]);
+
+    db.assetYields.remove("crypto", "ITSA4");
+    expect(db.assetYields.list()).toEqual([{ portfolio: "b3", asset: "ITSA4", rate: 0.09, period: "year" }]);
+  });
+
   it("gives existing Real and reserve positions 100% of the CDI when the yield columns arrive", () => {
     temporaryDirectory = mkdtempSync(join(tmpdir(), "projeto41-db-"));
     const databasePath = join(temporaryDirectory, "portfolio.sqlite");

@@ -185,9 +185,55 @@ describe("monthly income", () => {
     const cdb = 5000 * (1.12 ** (1 / 12) - 1);
     expect(monthlyIncome.cdiAnnual).toBe(0.1365);
     expect(monthlyIncome.totalBrl).toBeCloseTo(107.198 + cdb, 2);
-    expect(monthlyIncome.items.find((item) => item.id === conta)?.monthlyBrl).toBeCloseTo(107.198, 2);
+    expect(
+      monthlyIncome.items.find((item) => item.source === "position" && item.id === conta)?.monthlyBrl
+    ).toBeCloseTo(107.198, 2);
     expect(monthlyIncome.items).toHaveLength(2);
     expect(monthlyIncome.cdiUnavailable).toBe(false);
+  });
+
+  it("adds staking (compounded, from USD) and dividend yield (monthly average) of held assets", () => {
+    db = createDatabase(":memory:");
+    db.prices.upsert({ symbol: "CDI", currency: "BRL", price: 0.1365, provider: "bcb", marketTime: null, fetchedAt: "2026-10-04T00:00:00Z", error: null });
+    db.prices.upsert({ symbol: "USDBRL", currency: "BRL", price: 5, provider: "bcb", marketTime: null, fetchedAt: "2026-10-04T00:00:00Z", error: null });
+    db.prices.upsert({ symbol: "SOL", currency: "USD", price: 200, provider: "test", marketTime: null, fetchedAt: "2026-10-04T00:00:00Z", error: null });
+    db.prices.upsert({ symbol: "ITSA4", currency: "BRL", price: 12, provider: "test", marketTime: null, fetchedAt: "2026-10-04T00:00:00Z", error: null });
+    db.operations.create({ portfolio: "crypto", type: "buy", asset: "SOL", date: "2026-01-01", quantity: 10, total: 1500, currency: "USD" });
+    db.operations.create({ portfolio: "b3", type: "buy", asset: "ITSA4", date: "2026-01-01", quantity: 1000, total: 10_000, currency: "BRL" });
+    db.operations.create({ portfolio: "b3", type: "buy", asset: "PETR4", date: "2026-01-01", quantity: 10, total: 400, currency: "BRL" });
+    db.positions.upsert({ category: "cash", name: "Conta", invested: 0, currentValue: 10_000, currency: "BRL", yieldType: "cdi", yieldRate: 1 });
+    db.assetYields.set("crypto", "SOL", { rate: 0.07, period: "year" });
+    db.assetYields.set("b3", "ITSA4", { rate: 0.08, period: "year" });
+
+    const { monthlyIncome, portfolios } = buildDashboard(db);
+
+    // SOL: 10 × 200 USD × 5 = 10.000 BRL a 7% a.a. composto; ITSA4: 12.000 BRL × 8% ÷ 12 = 80
+    const sol = 10_000 * (1.07 ** (1 / 12) - 1);
+    expect(portfolios.crypto[0]).toMatchObject({ yield: { rate: 0.07, period: "year" } });
+    expect(portfolios.crypto[0].monthlyIncomeBrl).toBeCloseTo(sol, 6);
+    expect(portfolios.b3.find((asset) => asset.asset === "ITSA4")?.monthlyIncomeBrl).toBeCloseTo(80, 6);
+    expect(portfolios.b3.find((asset) => asset.asset === "PETR4")).toMatchObject({ yield: null, monthlyIncomeBrl: 0 });
+    expect(monthlyIncome.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: "asset", portfolio: "crypto", asset: "SOL", name: "SOL" }),
+        expect.objectContaining({ source: "asset", portfolio: "b3", asset: "ITSA4", category: "b3" }),
+        expect.objectContaining({ source: "position", name: "Conta" })
+      ])
+    );
+    expect(monthlyIncome.items).toHaveLength(3);
+    expect(monthlyIncome.totalBrl).toBeCloseTo(107.198 + sol + 80, 2);
+    // a renda potencial (100% do CDI) continua só nas posições
+    expect(monthlyIncome.potentialBrl).toBeCloseTo(107.198, 2);
+  });
+
+  it("ignores the yield of an asset that was sold off", () => {
+    db = createDatabase(":memory:");
+    db.prices.upsert({ symbol: "ITSA4", currency: "BRL", price: 12, provider: "test", marketTime: null, fetchedAt: "2026-10-04T00:00:00Z", error: null });
+    db.operations.create({ portfolio: "b3", type: "buy", asset: "ITSA4", date: "2026-01-01", quantity: 100, total: 1000, currency: "BRL" });
+    db.operations.create({ portfolio: "b3", type: "sell", asset: "ITSA4", date: "2026-02-01", quantity: 100, total: 1100, currency: "BRL" });
+    db.assetYields.set("b3", "ITSA4", { rate: 0.08, period: "year" });
+
+    expect(buildDashboard(db).monthlyIncome).toMatchObject({ totalBrl: 0, items: [] });
   });
 
   it("simulates every position (even the ones without yield) earning 100% of the CDI", () => {

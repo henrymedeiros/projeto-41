@@ -4,6 +4,7 @@ import Fastify from "fastify";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  assetYieldSchema,
   contributionSchema,
   currencySchema,
   customCategoryKey,
@@ -12,6 +13,7 @@ import {
   movementInputSchema,
   operationFundingSchema,
   operationSchema,
+  portfolioSchema,
   positionChangeSchema
 } from "@projeto41/contracts";
 import type { AppDatabase } from "@projeto41/db";
@@ -269,6 +271,16 @@ export function buildApp({
     db.dividends.set(asset.toUpperCase(), amount);
     return { ok: true };
   });
+  // Rendimento de um ativo (staking, dividend yield); taxa 0 remove.
+  app.put("/api/asset-yields/:portfolio/:asset", async (request) => {
+    const { portfolio, asset } = z
+      .object({ portfolio: portfolioSchema, asset: z.string().trim().min(1) })
+      .parse(request.params);
+    const assetYield = assetYieldSchema.parse(request.body);
+    if (assetYield.rate > 0) db.assetYields.set(portfolio, asset.toUpperCase(), assetYield);
+    else db.assetYields.remove(portfolio, asset.toUpperCase());
+    return { ok: true };
+  });
 
   app.get("/api/contributions", async () => db.contributions.list());
   app.post("/api/contributions", async (request, reply) => {
@@ -433,6 +445,7 @@ export function buildApp({
       operations: db.operations.list(),
       positions: db.positions.list(),
       dividends: db.dividends.list(),
+      assetYields: db.assetYields.list(),
       contributions: db.contributions.list(),
       targets: db.targets.list(),
       prices: db.prices.list(),

@@ -1,9 +1,10 @@
 import type { AppDatabase, Movement, PriceRecord } from "@projeto41/db";
-import { calculatePosition, monthlyIncome as positionMonthlyIncome } from "@projeto41/finance";
+import { assetMonthlyIncome, calculatePosition, monthlyIncome as positionMonthlyIncome } from "@projeto41/finance";
 
 export function buildPortfolios(db: AppDatabase) {
   const prices = new Map(db.prices.list().map((price) => [price.symbol, price]));
   const dividends = new Map(db.dividends.list().map((item) => [item.asset, item.amount]));
+  const yields = new Map(db.assetYields.list().map(({ portfolio, asset, rate, period }) => [`${portfolio}:${asset}`, { rate, period }]));
   const usdBrl = prices.get("USDBRL")?.price ?? 0;
 
   const groups = (["crypto", "b3"] as const).map((portfolio) => {
@@ -21,10 +22,17 @@ export function buildPortfolios(db: AppDatabase) {
           portfolio === "b3" ? dividends.get(asset) ?? 0 : 0
         );
         const brlFactor = portfolio === "crypto" ? usdBrl : 1;
+        const marketValueBrl = position.marketValue * brlFactor;
+        const assetYield = yields.get(`${portfolio}:${asset}`) ?? null;
         return {
           asset,
           ...position,
-          marketValueBrl: position.marketValue * brlFactor,
+          marketValueBrl,
+          // staking (cripto) compõe ao mês; dividend yield (B3) é a média mensal dos proventos
+          yield: assetYield,
+          monthlyIncomeBrl: assetYield
+            ? assetMonthlyIncome(marketValueBrl, assetYield, portfolio === "crypto" ? "compound" : "simple")
+            : 0,
           investedBrl: position.invested * brlFactor,
           price: price?.price ?? 0,
           priceCurrency: portfolio === "crypto" ? "USD" : "BRL",
@@ -88,7 +96,7 @@ export function buildDashboard(db: AppDatabase, now = new Date()) {
     prices,
     portfolios,
     reserveBrl: categories.reserve ?? 0,
-    monthlyIncome: buildMonthlyIncome(positions, db.prices.get("CDI"), usdBrl),
+    monthlyIncome: buildMonthlyIncome(positions, portfolios, db.prices.get("CDI"), usdBrl),
     customCategories: db.targets
       .list()
       .filter((target) => target.label && target.category.startsWith("custom_"))
@@ -161,12 +169,14 @@ export function adjustReturnBase(db: AppDatabase, deltaBrl: number, now = new Da
 }
 
 /**
- * Renda mensal bruta das posições, pelo rendimento de cada uma sobre o valor atual.
- * Pensada para receber outras fontes depois (ex.: dividendos de ativos) como novos itens.
- * `potentialBrl` simula todas as posições (inclusive as sem rendimento) a 100% do CDI.
+ * Renda mensal bruta: o rendimento de cada posição e de cada ativo das carteiras (staking,
+ * dividend yield) sobre o valor atual.
+ * `potentialBrl` simula todas as posições (inclusive as sem rendimento) a 100% do CDI;
+ * os ativos ficam fora dela.
  */
 function buildMonthlyIncome(
   positions: ReturnType<AppDatabase["positions"]["list"]>,
+  portfolios: ReturnType<typeof buildPortfolios>,
   cdi: PriceRecord | undefined,
   usdBrl: number
 ) {
@@ -175,9 +185,10 @@ function buildMonthlyIncome(
   const cdiAnnual = cdi && cdi.price > 0 ? cdi.price : null;
   const toBrl = (position: (typeof positions)[number]) =>
     position.currentValue * (position.currency === "USD" ? usdBrl : 1);
-  const items = positions
+  const positionItems = positions
     .filter((position) => position.yieldType !== "none" && position.currentValue > 0)
     .map((position) => ({
+      source: "position" as const,
       id: position.id,
       name: position.name,
       category: position.category,
@@ -187,6 +198,19 @@ function buildMonthlyIncome(
         cdiAnnual
       )
     }));
+  const assetItems = (["crypto", "b3"] as const).flatMap((portfolio) =>
+    portfolios[portfolio]
+      .filter((asset) => asset.monthlyIncomeBrl > 0)
+      .map((asset) => ({
+        source: "asset" as const,
+        portfolio,
+        asset: asset.asset,
+        name: asset.asset,
+        category: portfolio,
+        monthlyBrl: asset.monthlyIncomeBrl
+      }))
+  );
+  const items = [...positionItems, ...assetItems];
   return {
     totalBrl: items.reduce((sum, item) => sum + item.monthlyBrl, 0),
     potentialBrl: positions.reduce(

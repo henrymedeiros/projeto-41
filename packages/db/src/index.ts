@@ -1,5 +1,12 @@
 import Database from "better-sqlite3";
-import type { ManualPosition, ManualPositionInput, MovementKind, Operation } from "@projeto41/contracts";
+import type {
+  AssetYield,
+  ManualPosition,
+  ManualPositionInput,
+  MovementKind,
+  Operation,
+  Portfolio
+} from "@projeto41/contracts";
 
 type MovementInput = {
   date: string;
@@ -235,6 +242,22 @@ export function createDatabase(path: string) {
           )
           .run(asset, amount)
     },
+    // Rendimento dos ativos das carteiras (staking, dividend yield), por carteira e símbolo.
+    assetYields: {
+      list: () =>
+        raw
+          .prepare("SELECT portfolio, asset, rate, period FROM asset_yields ORDER BY portfolio, asset")
+          .all() as ({ portfolio: Portfolio; asset: string } & AssetYield)[],
+      set: (portfolio: Portfolio, asset: string, assetYield: AssetYield) =>
+        raw
+          .prepare(
+            `INSERT INTO asset_yields(portfolio, asset, rate, period) VALUES (?, ?, ?, ?)
+             ON CONFLICT(portfolio, asset) DO UPDATE SET rate=excluded.rate, period=excluded.period`
+          )
+          .run(portfolio, asset, assetYield.rate, assetYield.period),
+      remove: (portfolio: Portfolio, asset: string) =>
+        raw.prepare("DELETE FROM asset_yields WHERE portfolio=? AND asset=?").run(portfolio, asset).changes
+    },
     // Movimentações (aportes e resgates). created_at diferencia, no dia da base manual da
     // rentabilidade, o que já estava no patrimônio da base do que veio depois.
     contributions: {
@@ -417,6 +440,13 @@ function migrate(db: Database.Database) {
     CREATE TABLE IF NOT EXISTS dividends (
       asset TEXT PRIMARY KEY,
       amount REAL NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS asset_yields (
+      portfolio TEXT NOT NULL CHECK(portfolio IN ('crypto','b3')),
+      asset TEXT NOT NULL,
+      rate REAL NOT NULL CHECK(rate > 0),
+      period TEXT NOT NULL CHECK(period IN ('year','month')),
+      PRIMARY KEY (portfolio, asset)
     );
     CREATE TABLE IF NOT EXISTS contributions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

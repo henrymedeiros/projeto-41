@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveAnnualYield, monthlyIncome } from "./index.js";
+import { assetMonthlyIncome, effectiveAnnualYield, monthlyIncome } from "./index.js";
 
 describe("effectiveAnnualYield", () => {
   const cdi = 0.1365;
@@ -27,5 +27,28 @@ describe("monthlyIncome", () => {
     expect(monthlyIncome(10_000, { type: "cdi", rate: 1 }, 0.1365)).toBeCloseTo(107.2, 1);
     expect(monthlyIncome(10_000, { type: "none", rate: 0 }, 0.1365)).toBe(0);
     expect(monthlyIncome(10_000, { type: "cdi", rate: 1 }, null)).toBe(0);
+  });
+});
+
+describe("assetMonthlyIncome", () => {
+  it("compounds an annual staking APY into one month", () => {
+    expect(assetMonthlyIncome(10_000, { rate: 0.06, period: "year" }, "compound")).toBeCloseTo(
+      10_000 * (1.06 ** (1 / 12) - 1),
+      6
+    );
+  });
+
+  it("spreads an annual dividend yield evenly across the twelve months", () => {
+    expect(assetMonthlyIncome(12_000, { rate: 0.08, period: "year" }, "simple")).toBeCloseTo(80, 6);
+  });
+
+  it("uses a monthly rate as is", () => {
+    expect(assetMonthlyIncome(10_000, { rate: 0.01, period: "month" }, "compound")).toBeCloseTo(100, 6);
+    expect(assetMonthlyIncome(10_000, { rate: 0.01, period: "month" }, "simple")).toBeCloseTo(100, 6);
+  });
+
+  it("earns nothing without value or rate", () => {
+    expect(assetMonthlyIncome(0, { rate: 0.08, period: "year" }, "simple")).toBe(0);
+    expect(assetMonthlyIncome(10_000, { rate: 0, period: "year" }, "compound")).toBe(0);
   });
 });

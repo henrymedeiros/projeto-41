@@ -14,6 +14,8 @@ Os dados ficam num banco SQLite local e **nunca** são versionados.
 Destaques recentes — histórico completo e versões em
 [`CHANGELOG.md`](CHANGELOG.md).
 
+- Rendimento dos ativos na Renda mensal: APY do staking na cripto e dividend
+  yield na B3, editados direto na tabela da carteira.
 - Página de Alocação com gráfico de rosca da meta ao lado dos controles,
   atualizando em tempo real conforme você ajusta cada classe.
 - Exportação das operações de cripto em CSV direto pela carteira, com uma coluna
@@ -154,7 +156,12 @@ Tudo é cadastrado e editado direto no app:
 
 - **Cripto / Bolsa B3** — registre compras e vendas; quantidade, preço médio,
   saldo, PnL, peso e alocação são calculados automaticamente. O preço médio
-  considera apenas as compras.
+  considera apenas as compras. Cada ativo pode ter rendimento, digitado direto
+  na tabela em **% a.a.** ou **% a.m.**: o **APY do staking** na cripto (a taxa
+  anual é composta mês a mês) e o **dividend yield** na B3 (proventos de 12
+  meses ÷ preço, dividido por 12). Ele entra na **Renda mensal** da Visão geral.
+  Na B3 é uma média mensal estimada, porque os proventos caem em datas
+  irregulares.
 - **Posições** — contas e aplicações atualizadas por você: Dólar (USD), Real
   (BRL), Reserva de Emergência, Renda Fixa e as categorias criadas na Alocação.
   O **+** de cada seção abre uma posição já naquela categoria. Cada posição

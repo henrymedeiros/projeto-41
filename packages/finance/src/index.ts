@@ -123,3 +123,17 @@ export function monthlyIncome(valueBrl: number, yieldSpec: PositionYield, cdiAnn
   if (!annual || valueBrl <= 0) return 0;
   return valueBrl * ((1 + annual) ** (1 / 12) - 1);
 }
+
+/** Rendimento de um ativo como digitado: 0.08 ao ano ou 0.01 ao mês. */
+export type AssetYield = { rate: number; period: "year" | "month" };
+
+/**
+ * Renda bruta de um mês de um ativo sobre o valor atual. A taxa anual vira mensal por juros
+ * compostos (APY de staking) ou dividida por 12 (dividend yield, que é a soma simples dos
+ * proventos de 12 meses: a média mensal, já que eles caem em datas irregulares).
+ */
+export function assetMonthlyIncome(valueBrl: number, yieldSpec: AssetYield, mode: "compound" | "simple") {
+  if (yieldSpec.rate <= 0 || valueBrl <= 0) return 0;
+  if (yieldSpec.period === "month") return valueBrl * yieldSpec.rate;
+  return mode === "simple" ? (valueBrl * yieldSpec.rate) / 12 : valueBrl * ((1 + yieldSpec.rate) ** (1 / 12) - 1);
+}

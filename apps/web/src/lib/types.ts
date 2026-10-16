@@ -23,7 +23,14 @@ export type Asset = {
   priceStatus: string;
   priceFetchedAt: string | null;
   dayChange: number | null;
+  /** APY de staking (cripto) ou dividend yield (B3), como digitado; null = não rende */
+  yield: AssetYield | null;
+  /** renda bruta estimada por mês em BRL (na B3, a média mensal dos proventos) */
+  monthlyIncomeBrl: number;
 };
+
+/** Taxa como fração (0.08 = 8%) ao ano ou ao mês. */
+export type AssetYield = { rate: number; period: "year" | "month" };
 
 export type Snapshot = {
   date: string;
@@ -58,8 +65,13 @@ export type MonthlyIncome = {
   cdiUnavailable: boolean;
   /** início da meta Selic usada no CDI (ISO), ex.: "2026-09-17T03:00:00Z" */
   cdiReference: string | null;
-  items: { id: number; name: string; category: string; monthlyBrl: number }[];
+  /** posições e ativos das carteiras que rendem */
+  items: MonthlyIncomeItem[];
 };
+
+export type MonthlyIncomeItem =
+  | { source: "position"; id: number; name: string; category: string; monthlyBrl: number }
+  | { source: "asset"; portfolio: "crypto" | "b3"; asset: string; name: string; category: string; monthlyBrl: number };
 
 export type Operation = {
   id: number;

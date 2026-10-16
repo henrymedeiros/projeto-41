@@ -850,3 +850,38 @@ describe("test database tools", () => {
     await app.close();
   });
 });
+
+describe("asset yields", () => {
+  it("sets, updates and clears the yield of an asset", async () => {
+    db = createDatabase(":memory:");
+    db.operations.create({ portfolio: "b3", type: "buy", asset: "ITSA4", date: "2026-01-01", quantity: 1000, total: 10_000, currency: "BRL" });
+    db.prices.upsert({ symbol: "ITSA4", currency: "BRL", price: 12, provider: "test", marketTime: null, fetchedAt: "2026-10-04T00:00:00Z", error: null });
+    const app = buildApp({ db, priceService: { runAll: async () => [] } as any });
+
+    const set = await app.inject({ method: "PUT", url: "/api/asset-yields/b3/itsa4", payload: { rate: 0.08, period: "year" } });
+    expect(set.statusCode).toBe(200);
+    const asset = (await app.inject({ method: "GET", url: "/api/portfolios" })).json().b3[0];
+    expect(asset).toMatchObject({ asset: "ITSA4", yield: { rate: 0.08, period: "year" } });
+    expect(asset.monthlyIncomeBrl).toBeCloseTo(80, 6);
+    expect((await app.inject({ method: "GET", url: "/api/export" })).json().assetYields).toEqual([
+      { portfolio: "b3", asset: "ITSA4", rate: 0.08, period: "year" }
+    ]);
+
+    await app.inject({ method: "PUT", url: "/api/asset-yields/b3/ITSA4", payload: { rate: 0, period: "year" } });
+    expect(db.assetYields.list()).toEqual([]);
+    await app.close();
+  });
+
+  it("refuses an unknown portfolio or a negative rate", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService: { runAll: async () => [] } as any });
+
+    const badPortfolio = await app.inject({ method: "PUT", url: "/api/asset-yields/fii/MXRF11", payload: { rate: 0.01, period: "month" } });
+    const badRate = await app.inject({ method: "PUT", url: "/api/asset-yields/b3/MXRF11", payload: { rate: -0.01, period: "month" } });
+
+    expect(badPortfolio.statusCode).toBe(400);
+    expect(badRate.statusCode).toBe(400);
+    expect(db.assetYields.list()).toEqual([]);
+    await app.close();
+  });
+});
