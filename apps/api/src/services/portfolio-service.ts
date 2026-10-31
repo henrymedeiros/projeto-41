@@ -119,6 +119,8 @@ export type ReturnBase = {
 };
 
 const BASE_KEYS = { date: "returnBaseDate", at: "returnBaseAt", total: "returnBaseTotal" } as const;
+// soma dos ajustes de valor feitos depois do primeiro snapshot do ano (desloca a base automática)
+const offsetKey = (year: string) => `returnBaseOffset:${year}`;
 
 /**
  * Ponto de partida da rentabilidade do ano: a base definida pelo usuário (se for deste ano)
@@ -136,7 +138,8 @@ export function returnBase(db: AppDatabase, now = new Date(), history = db.snaps
     };
   }
   const first = history.find((snapshot) => snapshot.date.startsWith(year));
-  return first ? { date: first.date, at: null, totalBrl: first.totalBrl, manual: false } : null;
+  const offset = Number(db.settings.get(offsetKey(year)) ?? 0);
+  return first ? { date: first.date, at: null, totalBrl: Math.max(0, first.totalBrl + offset), manual: false } : null;
 }
 
 // O snapshot de um dia é o fechamento dele, então as movimentações do próprio dia já estão
@@ -158,6 +161,21 @@ export function setReturnBase(db: AppDatabase, date: string, now = new Date()) {
 
 export function clearReturnBase(db: AppDatabase) {
   Object.values(BASE_KEYS).forEach((key) => db.settings.remove(key));
+}
+
+/**
+ * Ajuste de valor: a base acompanha a diferença, que assim não conta na rentabilidade.
+ * A manual é corrigida direto; a automática ganha um deslocamento (que vale também se a
+ * manual for apagada depois).
+ */
+export function shiftReturnBase(db: AppDatabase, deltaBrl: number, date: string, now = new Date()) {
+  const year = String(now.getFullYear());
+  const first = db.snapshots.list().find((snapshot) => snapshot.date.startsWith(year));
+  // o snapshot de hoje ainda vai ser regravado já com o valor novo: não precisa deslocar
+  if (first && first.date < date) {
+    db.settings.set(offsetKey(year), String(Number(db.settings.get(offsetKey(year)) ?? 0) + deltaBrl));
+  }
+  adjustReturnBase(db, deltaBrl, now);
 }
 
 /** Corrige a base manual (uma posição que faltou ou sobrou no cadastro). Sem base manual, nada muda. */

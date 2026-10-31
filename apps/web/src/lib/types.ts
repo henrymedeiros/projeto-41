@@ -118,7 +118,7 @@ export type Movement = {
 };
 
 /** O que a mudança no valor de uma posição representa (veja positionChangeSchema na API). */
-export type PositionChange = "return" | "flow" | "transfer" | "base";
+export type PositionChange = "return" | "flow" | "transfer" | "base" | "adjust";
 
 export type CryptoSearchResult = {
   id: string;

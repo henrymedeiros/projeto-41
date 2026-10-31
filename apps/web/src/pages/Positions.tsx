@@ -39,12 +39,14 @@ const rateNumber = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const raiseChoices: Choice<PositionChange>[] = [
   { value: "return", label: "Rendimento", description: "A posição rendeu. Conta na rentabilidade." },
   { value: "flow", label: "Aporte", description: "Entrou dinheiro novo. Vira um aporte e fica fora da rentabilidade." },
-  { value: "transfer", label: "Transferência", description: "Veio de outra posição: você escolhe qual e as duas são atualizadas juntas." }
+  { value: "transfer", label: "Transferência", description: "Veio de outra posição: você escolhe qual e as duas são atualizadas juntas." },
+  { value: "adjust", label: "Ajuste", description: "Só corrige o valor. Não conta na rentabilidade nem vira movimentação." }
 ];
 const dropChoices: Choice<PositionChange>[] = [
   { value: "return", label: "Perda", description: "A posição desvalorizou. Conta na rentabilidade." },
   { value: "flow", label: "Resgate", description: "O dinheiro saiu da carteira. Vira um resgate e fica fora da rentabilidade." },
-  { value: "transfer", label: "Transferência", description: "Foi para outra posição: você escolhe qual e as duas são atualizadas juntas." }
+  { value: "transfer", label: "Transferência", description: "Foi para outra posição: você escolhe qual e as duas são atualizadas juntas." },
+  { value: "adjust", label: "Ajuste", description: "Só corrige o valor. Não conta na rentabilidade nem vira movimentação." }
 ];
 const createChoices: Choice<PositionChange>[] = [
   { value: "flow", label: "Aporte", description: "É dinheiro novo. Vira um aporte e fica fora da rentabilidade." },

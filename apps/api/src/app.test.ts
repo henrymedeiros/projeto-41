@@ -676,6 +676,24 @@ describe("movements", () => {
     await app.close();
   });
 
+  it("moves the manual base along with an adjustment, without recording a movement", async () => {
+    db = createDatabase(":memory:");
+    const app = buildApp({ db, priceService });
+    const id = db.positions.upsert({ category: "cash", name: "Conta", currentValue: 1000, currency: "BRL" });
+    await app.inject({ method: "POST", url: "/api/return-base" });
+
+    await app.inject({
+      method: "PUT",
+      url: `/api/positions/${id}`,
+      payload: { category: "cash", name: "Conta", currentValue: 1093, currency: "BRL", change: "adjust" }
+    });
+
+    expect(db.contributions.list()).toEqual([]);
+    expect((await app.inject({ method: "GET", url: "/api/return-base" })).json()).toMatchObject({ totalBrl: 1093 });
+    expect((await app.inject({ method: "GET", url: "/api/dashboard" })).json().annualReturn).toBeCloseTo(0);
+    await app.close();
+  });
+
   it("refuses a base for an empty portfolio and clears it back to automatic", async () => {
     db = createDatabase(":memory:");
     const app = buildApp({ db, priceService });

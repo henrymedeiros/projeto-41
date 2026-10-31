@@ -1,6 +1,6 @@
 import type { Currency, MovementKind, OperationFunding, PositionChange } from "@projeto41/contracts";
 import type { AppDatabase, StoredPosition } from "@projeto41/db";
-import { adjustReturnBase } from "./portfolio-service.js";
+import { adjustReturnBase, shiftReturnBase } from "./portfolio-service.js";
 
 // Tudo que muda o patrimônio total passa por aqui com um motivo: dinheiro que entrou ou saiu
 // da carteira vira movimentação (aporte/resgate) e fica fora da rentabilidade.
@@ -99,7 +99,8 @@ const valueBrl = (db: AppDatabase, position: { currentValue: number; currency: C
 
 /**
  * Depois de criar, editar ou excluir uma posição: registra a diferença como aporte/resgate
- * (`flow`) ou corrige a base manual (`base`). `return` e `transfer` não registram nada.
+ * (`flow`), corrige a base manual (`base`) ou move a base junto (`adjust`). `return` e
+ * `transfer` não registram nada.
  */
 export function recordPositionChange(
   db: AppDatabase,
@@ -117,11 +118,15 @@ export function recordPositionChange(
     label: string;
   }
 ) {
-  if (change !== "flow" && change !== "base") return;
+  if (change !== "flow" && change !== "base" && change !== "adjust") return;
   const deltaBrl = (after ? valueBrl(db, after) : 0) - (before ? valueBrl(db, before) : 0);
   if (Math.abs(deltaBrl) < 0.005) return;
   if (change === "base") {
     adjustReturnBase(db, deltaBrl);
+    return;
+  }
+  if (change === "adjust") {
+    shiftReturnBase(db, deltaBrl, date);
     return;
   }
   db.contributions.create({

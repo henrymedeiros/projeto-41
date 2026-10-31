@@ -87,8 +87,9 @@ export const movementInputSchema = contributionSchema.extend({
 // O que uma mudança no valor de uma posição representa:
 // return = rendimento/perda (conta na rentabilidade), flow = aporte/resgate (vira movimentação),
 // transfer = veio de/foi para outra posição (nada a registrar), base = faltou ou sobrou no
-// cadastro (corrige a base manual da rentabilidade).
-export const positionChangeSchema = z.enum(["return", "flow", "transfer", "base"]);
+// cadastro (corrige a base manual da rentabilidade), adjust = só corrige o valor (a base
+// da rentabilidade acompanha, sem virar movimentação).
+export const positionChangeSchema = z.enum(["return", "flow", "transfer", "base", "adjust"]);
 
 // De onde veio o dinheiro de uma compra (ou para onde foi o de uma venda):
 // external = dinheiro novo / saiu da carteira (vira movimentação), position = de/para uma

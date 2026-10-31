@@ -7,6 +7,7 @@ import {
   createDailySnapshot,
   returnBase,
   setReturnBase,
+  shiftReturnBase,
   snapshotDate
 } from "./portfolio-service.js";
 
@@ -102,6 +103,27 @@ describe("return base and movements", () => {
     expect(dashboard.annualReturn).toBeCloseTo(0.012);
     expect(dashboard.annualContributions).toBe(5000);
     expect(dashboard.annualWithdrawals).toBe(17_500);
+  });
+
+  it("moves the automatic base along with a value adjustment", () => {
+    db = createDatabase(":memory:");
+    db.snapshots.upsert({ date: "2026-01-10", totalBrl: 100, payload: {} });
+    db.positions.upsert({ category: "cash", name: "Conta", currentValue: 160, currency: "BRL" });
+
+    // a conta tinha 110 (10% de rendimento); os 50 a mais são ajuste
+    shiftReturnBase(db, 50, "2026-06-14", now);
+
+    expect(returnBase(db, now)).toMatchObject({ totalBrl: 150, manual: false });
+    expect(buildDashboard(db, now).annualReturn).toBeCloseTo(160 / 150 - 1);
+  });
+
+  it("does not shift the automatic base when its snapshot is today's (it will be rewritten)", () => {
+    db = createDatabase(":memory:");
+    db.snapshots.upsert({ date: "2026-06-14", totalBrl: 100, payload: {} });
+
+    shiftReturnBase(db, 50, "2026-06-14", now);
+
+    expect(returnBase(db, now)).toMatchObject({ totalBrl: 100 });
   });
 
   it("ignores movements already inside the automatic base (same day or earlier)", () => {
