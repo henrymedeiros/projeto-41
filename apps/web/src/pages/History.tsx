@@ -1,10 +1,12 @@
 import { Download, History as HistoryIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AreaTrend } from "../components/charts.js";
-import { Button, Empty, MiniStat, Panel, SectionHeading } from "../components/ui.js";
+import { Button, Empty, MiniStat, Pagination, Panel, SectionHeading } from "../components/ui.js";
 import { longDate, money, percent } from "../lib/format.js";
 import { filterHistory } from "./Dashboard.js";
 import type { Snapshot } from "../lib/types.js";
+
+const PAGE_SIZE = 20;
 
 const ranges = [
   { id: "ytd", label: "YTD" },
@@ -31,6 +33,21 @@ export function HistoryPage({ history }: { history: Snapshot[] }) {
   const first = filtered[0];
   const last = filtered.at(-1);
   const periodChange = first && last && first.totalBrl > 0 ? last.totalBrl / first.totalBrl - 1 : 0;
+  const records = useMemo(() => {
+    const reversed = [...history].reverse();
+    return reversed.map((item, index) => {
+      const previous = reversed[index + 1];
+      const change = previous && previous.totalBrl > 0 ? item.totalBrl / previous.totalBrl - 1 : 0;
+      return { item, change };
+    });
+  }, [history]);
+
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [history.length]);
+  const pageCount = Math.max(1, Math.ceil(records.length / PAGE_SIZE));
+  const currentPage = Math.min(Math.max(page, 1), pageCount);
+  const pageRows = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
   const peak = history.reduce((max, item) => Math.max(max, item.totalBrl), 0);
 
   return (
@@ -79,35 +96,44 @@ export function HistoryPage({ history }: { history: Snapshot[] }) {
       </Panel>
 
       <Panel title="Registros" subtitle="Mais recentes primeiro">
-        <div className="table-scroll compact">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Data</th>
-                <th className="right">Patrimônio</th>
-                <th className="right">Variação diária</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...history].reverse().map((item, index, array) => {
-                const previous = array[index + 1];
-                const change = previous && previous.totalBrl > 0 ? item.totalBrl / previous.totalBrl - 1 : 0;
-                return (
-                  <tr key={item.date}>
-                    <td>{longDate(item.date)}</td>
-                    <td className="right num">
-                      <strong>{money(item.totalBrl)}</strong>
-                    </td>
-                    <td className={`right num ${change >= 0 ? "positive-text" : "negative-text"}`}>
-                      {change >= 0 ? "+" : ""}
-                      {percent(change)}
-                    </td>
+        {records.length ? (
+          <>
+            <div className="table-scroll compact">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th className="right">Patrimônio</th>
+                    <th className="right">Variação diária</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody>
+                  {pageRows.map(({ item, change }) => (
+                    <tr key={item.date}>
+                      <td>{longDate(item.date)}</td>
+                      <td className="right num">
+                        <strong>{money(item.totalBrl)}</strong>
+                      </td>
+                      <td className={`right num ${change >= 0 ? "positive-text" : "negative-text"}`}>
+                        {change >= 0 ? "+" : ""}
+                        {percent(change)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={currentPage}
+              pageCount={pageCount}
+              total={records.length}
+              pageSize={PAGE_SIZE}
+              onChange={setPage}
+            />
+          </>
+        ) : (
+          <Empty icon={HistoryIcon} text="Sem registros." />
+        )}
       </Panel>
     </div>
   );
