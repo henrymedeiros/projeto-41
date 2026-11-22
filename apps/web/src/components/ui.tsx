@@ -1,4 +1,12 @@
-import { ArrowDownRight, ArrowUpRight, Search } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Search
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { ComponentType, InputHTMLAttributes, ReactNode } from "react";
 import { signedPercent } from "../lib/format.js";
@@ -182,6 +190,44 @@ export function IconButton({
     <button className={`icon-btn ${tone} ${className}`} aria-label={label} title={label} {...rest}>
       <Icon size={16} />
     </button>
+  );
+}
+
+export function Pagination({
+  page,
+  pageCount,
+  total,
+  pageSize,
+  onChange,
+  noun = "registros"
+}: {
+  page: number;
+  pageCount: number;
+  total: number;
+  pageSize: number;
+  onChange: (page: number) => void;
+  noun?: string;
+}) {
+  if (pageCount <= 1) return null;
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(page * pageSize, total);
+  const atFirst = page <= 1;
+  const atLast = page >= pageCount;
+  return (
+    <nav className="pagination" aria-label="Paginação">
+      <span className="pagination-range">
+        {start}–{end} de {total} {noun}
+      </span>
+      <div className="pagination-controls">
+        <IconButton icon={ChevronsLeft} label="Primeira página" disabled={atFirst} onClick={() => onChange(1)} />
+        <IconButton icon={ChevronLeft} label="Página anterior" disabled={atFirst} onClick={() => onChange(page - 1)} />
+        <span className="pagination-label" aria-live="polite">
+          Página {page} de {pageCount}
+        </span>
+        <IconButton icon={ChevronRight} label="Próxima página" disabled={atLast} onClick={() => onChange(page + 1)} />
+        <IconButton icon={ChevronsRight} label="Última página" disabled={atLast} onClick={() => onChange(pageCount)} />
+      </div>
+    </nav>
   );
 }
 
