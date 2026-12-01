@@ -11,6 +11,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from "n
 import { createConnection } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import { needsBackup, readEnvValue } from "./backup.mjs";
 
 const APP_URL = "http://127.0.0.1:5173";
@@ -115,7 +116,7 @@ async function main() {
     });
     child.stdout.on("data", (chunk) => {
       output(name, chunk, process.stdout);
-      if (!opened && name === "web" && String(chunk).includes("Local:")) {
+      if (!opened && name === "web" && stripVTControlCharacters(String(chunk)).includes("Local:")) {
         opened = true;
         openBrowser();
       }
