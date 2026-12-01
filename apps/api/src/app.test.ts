@@ -813,62 +813,6 @@ describe("preferences", () => {
   });
 });
 
-describe("test database tools", () => {
-  const priceService = { runAll: async () => [] };
-
-  it("does not exist without the test tools, nor when the test database is the production one", async () => {
-    db = createDatabase(":memory:");
-    const production = buildApp({ db, priceService });
-    const pointingAtProduction = buildApp({
-      db,
-      priceService,
-      testTools: { databasePath: "./data/projeto41.sqlite", productionDatabasePath: "./DATA/projeto41.sqlite" }
-    });
-
-    for (const app of [production, pointingAtProduction]) {
-      expect((await app.inject({ method: "GET", url: "/api/test-tools" })).statusCode).toBe(404);
-      expect((await app.inject({ method: "POST", url: "/api/test-tools/reset" })).statusCode).toBe(404);
-      await app.close();
-    }
-  });
-
-  it("wipes the test database and mirrors the production one", async () => {
-    temporaryDirectory = mkdtempSync(join(tmpdir(), "projeto41-tools-"));
-    const productionPath = join(temporaryDirectory, "projeto41.sqlite");
-    const production = createDatabase(productionPath);
-    production.positions.upsert({ category: "reserve", name: "Reserva", currentValue: 5000, currency: "BRL" });
-    production.close();
-    db = createDatabase(":memory:");
-    db.positions.upsert({ category: "cash", name: "Teste", currentValue: 1, currency: "BRL" });
-    const app = buildApp({
-      db,
-      priceService,
-      testTools: { databasePath: join(temporaryDirectory, "preview.sqlite"), productionDatabasePath: productionPath }
-    });
-
-    expect((await app.inject({ method: "GET", url: "/api/test-tools" })).json()).toEqual({ canMirror: true });
-    await app.inject({ method: "POST", url: "/api/test-tools/reset" });
-    expect(db.positions.list()).toEqual([]);
-    await app.inject({ method: "POST", url: "/api/test-tools/mirror" });
-    expect(db.positions.list()).toMatchObject([{ name: "Reserva", currentValue: 5000 }]);
-    await app.close();
-  });
-
-  it("can still wipe but not mirror when the production database is missing", async () => {
-    db = createDatabase(":memory:");
-    const app = buildApp({
-      db,
-      priceService,
-      testTools: { databasePath: "preview.sqlite", productionDatabasePath: join(tmpdir(), "projeto41-missing.sqlite") }
-    });
-
-    expect((await app.inject({ method: "GET", url: "/api/test-tools" })).json()).toEqual({ canMirror: false });
-    expect((await app.inject({ method: "POST", url: "/api/test-tools/mirror" })).statusCode).toBe(400);
-    expect((await app.inject({ method: "POST", url: "/api/test-tools/reset" })).statusCode).toBe(200);
-    await app.close();
-  });
-});
-
 describe("asset yields", () => {
   it("sets, updates and clears the yield of an asset", async () => {
     db = createDatabase(":memory:");

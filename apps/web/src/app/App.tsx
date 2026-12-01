@@ -365,9 +365,6 @@ export function App() {
               <SettingsPage
                 preferences={preferences}
                 onChanged={setPreferences}
-                onDataReplaced={async () => {
-                  await Promise.all([loadDashboard(), loadPreferences()]);
-                }}
               />
             )}
           </div>

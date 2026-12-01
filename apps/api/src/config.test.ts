@@ -43,22 +43,4 @@ describe("loadServerConfig", () => {
     ).toBe("process-token");
   });
 
-  it("runs scheduled jobs unless PROJETO41_SCHEDULER is off", () => {
-    temporaryDirectory = mkdtempSync(join(tmpdir(), "projeto41-config-"));
-
-    expect(loadServerConfig(temporaryDirectory, {}).scheduler).toBe(true);
-    expect(loadServerConfig(temporaryDirectory, { PROJETO41_SCHEDULER: "off" }).scheduler).toBe(false);
-  });
-
-  it("keeps the test database tools off unless the test API turns them on", () => {
-    temporaryDirectory = mkdtempSync(join(tmpdir(), "projeto41-config-"));
-
-    expect(loadServerConfig(temporaryDirectory, {})).toMatchObject({ testTools: false, productionDatabaseUrl: "" });
-    expect(
-      loadServerConfig(temporaryDirectory, {
-        PROJETO41_TEST_TOOLS: "true",
-        PROJETO41_PRODUCTION_DATABASE: "C:/data/projeto41.sqlite"
-      })
-    ).toMatchObject({ testTools: true, productionDatabaseUrl: "C:/data/projeto41.sqlite" });
-  });
 });

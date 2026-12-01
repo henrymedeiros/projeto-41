@@ -31,15 +31,9 @@ const app = buildApp({
   priceService,
   iconService,
   webRoot: existsSync(resolve(webRoot, "index.html")) ? webRoot : undefined,
-  timezone: config.timezone,
-  testTools: config.testTools
-    ? {
-        databasePath,
-        productionDatabasePath: config.productionDatabaseUrl ? resolve(root, config.productionDatabaseUrl) : null
-      }
-    : undefined
+  timezone: config.timezone
 });
-const stopScheduler = config.demoMode || !config.scheduler
+const stopScheduler = config.demoMode
   ? () => undefined
   : startScheduler(db, livePriceService, config.timezone);
 
