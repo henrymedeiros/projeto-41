@@ -1,5 +1,5 @@
 # Instala (ou remove, com -Remove) o lancador do Projeto 41 no Windows:
-# - %LOCALAPPDATA%\Projeto41\Projeto41.vbs roda o supervisor sem janela;
+# - %LOCALAPPDATA%\Projeto41\Projeto41.vbs roda o modo dev (scripts/dev.mjs) sem janela;
 # - atalho na pasta Inicializar: sobe sozinho ao entrar no Windows;
 # - atalho "Projeto 41" na Area de Trabalho: sobe (se preciso) e abre o navegador.
 # Chamado por `npm run autostart` (scripts/autostart.mjs).

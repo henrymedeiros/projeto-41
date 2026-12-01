@@ -1,5 +1,5 @@
 // Backup criptografado do banco do Projeto 41 numa pasta sincronizada com a nuvem
-// (ex.: Google Drive para computador). O supervisor chama uma vez por dia.
+// (ex.: Google Drive para computador). O npm run dev (scripts/dev.mjs) chama uma vez por dia.
 //
 //   node scripts/backup.mjs                          gera um backup agora
 //   node scripts/backup.mjs --status                 mostra o último backup
@@ -133,7 +133,7 @@ async function createBackup() {
   }
 
   // Cópia consistente com o app rodando (API de backup do SQLite, inclui o WAL).
-  // Import aqui dentro: quem só usa as funções puras (o supervisor) não carrega o módulo nativo.
+  // Import aqui dentro: quem só usa as funções puras (o scripts/dev.mjs) não carrega o módulo nativo.
   const { default: Database } = await import("better-sqlite3");
   const snapshot = resolve(root, `data/backup-${process.pid}.tmp.sqlite`);
   const database = new Database(config.databasePath, { fileMustExist: true });
@@ -188,7 +188,7 @@ async function restoreBackup(file, args) {
   const target = resolve(args.to ?? config.databasePath);
   if (existsSync(target) && !args.force) {
     throw new Error(
-      `${target} já existe. Pare o app (npm run serve -- --stop) e rode de novo com --force ` +
+      `${target} já existe. Pare o app (Ctrl+C no npm run dev) e rode de novo com --force ` +
         "(o banco atual é guardado em backups/ antes de ser substituído)."
     );
   }

@@ -1,8 +1,6 @@
 import cors from "@fastify/cors";
 import staticPlugin from "@fastify/static";
 import Fastify from "fastify";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import {
   assetYieldSchema,
   contributionSchema,
@@ -51,16 +49,12 @@ type PriceService = {
   searchB3?(query: string): Promise<B3SearchHit[]>;
 };
 
-const samePath = (a: string, b: string | null) =>
-  b !== null && resolve(a).toLowerCase() === resolve(b).toLowerCase();
-
 export function buildApp({
   db,
   priceService,
   iconService,
   webRoot,
-  timezone = "America/Fortaleza",
-  testTools
+  timezone = "America/Fortaleza"
 }: {
   db: AppDatabase;
   priceService: PriceService;
@@ -68,8 +62,6 @@ export function buildApp({
   webRoot?: string;
   /** fuso do "hoje" das movimentações registradas automaticamente (o mesmo dos snapshots) */
   timezone?: string;
-  /** só na instância de testes: zerar o banco e espelhar o de produção */
-  testTools?: { databasePath: string; productionDatabasePath: string | null };
 }) {
   const app = Fastify({ logger: false });
   app.register(cors, { origin: /^http:\/\/127\.0\.0\.1(?::\d+)?$/ });
@@ -377,28 +369,6 @@ export function buildApp({
     db.settings.set("askReasons", String(askReasons));
     return readPreferences();
   });
-
-  // Ferramentas do banco de testes. Nunca na produção: sem testTools as rotas nem existem,
-  // e um banco de testes que aponte para o próprio banco de produção também fica sem elas.
-  const testDatabase =
-    testTools && !samePath(testTools.databasePath, testTools.productionDatabasePath) ? testTools : null;
-  if (testDatabase) {
-    const mirrorSource = () => {
-      const source = testDatabase.productionDatabasePath;
-      return source && existsSync(source) ? source : null;
-    };
-    app.get("/api/test-tools", async () => ({ canMirror: mirrorSource() !== null }));
-    app.post("/api/test-tools/reset", async () => {
-      db.resetAll();
-      return { ok: true };
-    });
-    app.post("/api/test-tools/mirror", async (_request, reply) => {
-      const source = mirrorSource();
-      if (!source) return reply.status(400).send({ error: "Banco de produção não encontrado para espelhar" });
-      db.mirrorFrom(source);
-      return { ok: true };
-    });
-  }
 
   app.get("/api/history", async () => db.snapshots.list());
   app.get("/api/prices", async () => db.prices.list());

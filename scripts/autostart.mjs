@@ -1,7 +1,7 @@
-// Faz o Projeto 41 subir sozinho ao entrar no sistema (via scripts/supervisor.mjs).
+// Faz o Projeto 41 subir sozinho ao entrar no sistema (via scripts/dev.mjs, o modo dev).
 //
 //   npm run autostart              instala e já inicia
-//   npm run autostart -- --remove  desinstala e encerra
+//   npm run autostart -- --remove  desinstala (a instância aberta segue até o próximo logout)
 //
 // Windows (nativo ou com o projeto dentro do WSL): atalho na pasta Inicializar e na
 // Área de Trabalho (este abre o navegador). Linux: serviço systemd do usuário.
@@ -13,7 +13,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SERVICE_NAME = "projeto41";
-export const LAUNCHD_LABEL = "com.projeto41.supervisor";
+export const LAUNCHD_LABEL = "com.projeto41.dev";
 
 // ---------- partes puras (testadas em autostart.test.mjs) ----------
 
@@ -25,12 +25,12 @@ export function detectTarget(platform = process.platform, environment = process.
   throw new Error(`Sistema não suportado: ${platform}.`);
 }
 
-/** Linha de comando (vista pelo Windows) que inicia o supervisor. */
+/** Linha de comando (vista pelo Windows) que inicia o modo dev. */
 export function windowsCommand({ target, nodePath, root, distro }) {
   if (target === "wsl") {
-    return `wsl.exe -d ${distro} --cd "${root}" "${nodePath}" scripts/supervisor.mjs`;
+    return `wsl.exe -d ${distro} --cd "${root}" "${nodePath}" scripts/dev.mjs`;
   }
-  return `"${nodePath}" "${root}\\scripts\\supervisor.mjs"`;
+  return `"${nodePath}" "${root}\\scripts\\dev.mjs"`;
 }
 
 export function systemdUnit({ nodePath, root }) {
@@ -41,7 +41,7 @@ export function systemdUnit({ nodePath, root }) {
     "",
     "[Service]",
     `WorkingDirectory=${root}`,
-    `ExecStart="${nodePath}" "${root}/scripts/supervisor.mjs"`,
+    `ExecStart="${nodePath}" "${root}/scripts/dev.mjs"`,
     "Restart=always",
     "RestartSec=5",
     "",
@@ -62,7 +62,7 @@ export function launchdPlist({ nodePath, root }) {
   <key>ProgramArguments</key>
   <array>
     <string>${xml(nodePath)}</string>
-    <string>${xml(`${root}/scripts/supervisor.mjs`)}</string>
+    <string>${xml(`${root}/scripts/dev.mjs`)}</string>
   </array>
   <key>WorkingDirectory</key><string>${xml(root)}</string>
   <key>RunAtLoad</key><true/>
@@ -84,10 +84,6 @@ function sh(command, args, options = {}) {
   }
 }
 
-function stopSupervisor() {
-  sh(process.execPath, [resolve(root, "scripts/supervisor.mjs"), "--stop"], { allowFailure: true });
-}
-
 function toWindowsPath(path) {
   return execFileSync("wslpath", ["-w", path], { encoding: "utf8" }).trim();
 }
@@ -97,7 +93,6 @@ function windows(target, remove) {
   const script = resolve(root, "windows/autostart.ps1");
   const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", fromWsl ? toWindowsPath(script) : script];
   if (remove) {
-    stopSupervisor();
     sh("powershell.exe", [...args, "-Remove"]);
     return;
   }
@@ -150,7 +145,7 @@ function main() {
   if (target === "windows" || target === "wsl") windows(target, remove);
   else if (target === "linux") linux(remove);
   else macos(remove);
-  if (!remove) console.log("Projeto 41 em http://127.0.0.1:3001 (ou na PORT do .env). Log: data/projeto41.log");
+  if (!remove) console.log("Projeto 41 em http://127.0.0.1:5173. Log: data/projeto41.log");
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

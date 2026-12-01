@@ -11,6 +11,21 @@ um novo `[Unreleased]` vazio no topo.
 
 ## [Unreleased]
 
+### Changed
+
+- Um jeito só de rodar: `npm run dev`, sobre o banco real. Ele faz o backup
+  diário (antes era o supervisor), grava a saída em `data/projeto41.log`, aceita
+  `--open` e, se já houver uma instância no ar, só avisa e sai.
+- `npm run autostart` passa a subir o `npm run dev` oculto; o atalho da Área de
+  Trabalho abre `http://127.0.0.1:5173`.
+
+### Removed
+
+- Supervisor (`npm run serve`), prévia ao vivo (portas 4141/4142) e o banco de
+  testes: rotas `/api/test-tools`, painel "Banco de testes" em Configurações e
+  as variáveis `PROJETO41_PREVIEW_PORT`, `PROJETO41_TEST_TOOLS`,
+  `PROJETO41_PRODUCTION_DATABASE` e `PROJETO41_SCHEDULER`.
+
 ### Added
 
 - Rendimento dos ativos das carteiras: coluna **Staking** (cripto) e **Dividend

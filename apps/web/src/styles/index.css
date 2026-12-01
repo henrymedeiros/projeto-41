@@ -2758,11 +2758,6 @@ main {
   color: var(--text);
   font-weight: 650;
 }
-.setting-row + .setting-row-split {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
 .setting-row .btn {
   flex: 0 0 auto;
 }
