@@ -46,9 +46,11 @@ No PowerShell, use `Copy-Item .env.example .env` no lugar de `cp`.
 
 Abra **http://127.0.0.1:5173**. A API sobe em `http://127.0.0.1:3001`.
 
-> Se o autostart estiver ligado, rode `npm run serve -- --stop` antes de
-> `npm run dev` (os dois usam a porta 3001). Veja
-> [Dia a dia com o autostart ligado](#dia-a-dia-com-o-autostart-ligado).
+É o único jeito de rodar no dia a dia: API e frontend recarregam sozinhos a cada
+mudança no código, sobre o banco real (`DATABASE_URL` do `.env`). Se já houver
+uma instância no ar (por exemplo, a do autostart), `npm run dev` só avisa e sai.
+Use `npm run dev -- --open` para abrir o navegador. A saída também vai para
+`data/projeto41.log`.
 
 Na primeira execução o banco (`data/projeto41.sqlite`) é criado sem dados
 financeiros e com metas de alocação genéricas, que podem ser ajustadas pela
@@ -70,73 +72,27 @@ compilado, então não é necessário manter o Vite em execução.
 Este projeto não possui autenticação e foi feito para uso local. Não exponha a
 porta diretamente na internet.
 
-## Rodar sempre (supervisor)
-
-```bash
-npm run serve            # sobe e mantém no ar (Ctrl+C encerra)
-npm run serve -- --open  # idem, abrindo o navegador quando estiver pronto
-npm run serve -- --stop  # encerra o que estiver rodando em segundo plano
-npm run serve -- --reset-preview  # recopia os dados de produção para a prévia
-```
-
-O supervisor (`scripts/supervisor.mjs`) cuida do modo de produção sozinho:
-
-- instala dependências (`npm ci`) e compila (`npm run build`) quando faltam;
-- reinicia o servidor se ele cair (espera 2s, 4s, 8s… até 60s entre tentativas);
-- a cada minuto confere o código: depois de um `git pull`, checkout ou commit,
-  recompila e reinicia. Se o `package-lock.json` mudou, roda `npm ci` antes. Se o
-  build falhar, o servidor segue com a versão anterior até o código mudar de novo;
-- roda uma instância só: chamar de novo apenas abre o navegador (com `--open`).
-
-Mudanças locais ainda sem commit não disparam o rebuild. Para vê-las, o
-supervisor mantém também uma **prévia ao vivo em http://127.0.0.1:4141**, que
-roda o código da pasta, frontend e API:
-
-| | Produção | Prévia (testes) |
-| --- | --- | --- |
-| Frontend | `3001` (build) | `4141` (Vite, hot reload) |
-| API | `3001`, código do commit | `4142`, código da pasta, reinicia a cada mudança |
-| Banco | `data/projeto41.sqlite` | `data/preview.sqlite`, cópia da produção |
-| Cotações automáticas e snapshots | sim | não (o botão "Atualizar preços" funciona) |
-
-O banco da prévia é recopiado da produção sempre que o supervisor liga (e com
-`npm run serve -- --reset-preview`), então dá para testar à vontade sem risco
-para os dados reais. Na prévia, **Configurações → Banco de testes** tem
-**Espelhar produção** (recopia os dados da produção) e **Zerar tudo** (começa
-do zero); essas opções só existem na API de testes. Para trocar a porta, defina `PROJETO41_PREVIEW_PORT` no
-`.env`; a API de testes usa a porta seguinte (`0` desliga a prévia). Log em
-`data/projeto41.log`.
-
 ## Iniciar junto com o sistema
 
 Execute uma vez:
 
 ```bash
-npm run autostart              # instala e já inicia
-npm run autostart -- --remove  # desinstala e encerra
+npm run autostart              # instala e já inicia o npm run dev oculto
+npm run autostart -- --remove  # desinstala (a instância aberta segue até o logout)
 ```
 
 | Sistema | O que é instalado |
 | --- | --- |
-| Windows (nativo) | Atalho na pasta Inicializar (sobe oculto ao entrar no Windows) e atalho **Projeto 41** na Área de Trabalho, que abre o navegador |
+| Windows (nativo) | Atalho na pasta Inicializar (sobe oculto ao entrar no Windows) e atalho **Projeto 41** na Área de Trabalho, que abre http://127.0.0.1:5173 |
 | WSL | O mesmo no Windows, rodando o projeto dentro da distribuição atual |
 | Linux | Serviço systemd do usuário `projeto41` |
-| macOS | LaunchAgent `com.projeto41.supervisor` |
+| macOS | LaunchAgent `com.projeto41.dev` |
 
 ### Dia a dia com o autostart ligado
 
-**Para conferir mudanças, use a prévia em http://127.0.0.1:4141**: frontend e
-API da pasta, sem parar nada.
-
-**Só para usar o `npm run dev`, encerre o supervisor antes.** O supervisor e o `npm run dev`
-usam a mesma porta da API (`3001`); com os dois ligados, a API do modo dev não
-sobe ou o Vite acaba falando com a versão de produção.
-
-```bash
-npm run serve -- --stop   # 1. encerra o supervisor
-npm run dev               # 2. desenvolve normalmente
-npm run serve             # 3. ao terminar, religa (ou espere o próximo login)
-```
+O autostart sobe o mesmo `npm run dev`. Como ele recarrega a cada mudança, basta
+editar o código e conferir em http://127.0.0.1:5173: não é preciso parar nem
+religar nada. Para ver os logs, abra `data/projeto41.log`.
 
 **Mudou o projeto de pasta? Rode `npm run autostart` de novo.** O autostart
 guarda o caminho completo do projeto (e, no WSL, o nome da distribuição). Depois
@@ -225,12 +181,12 @@ perdem**.
 O Projeto 41 resolve isso com um backup diário **criptografado** numa pasta que
 sincroniza com a nuvem (aqui, o Google Drive):
 
-- o supervisor (`npm run serve` ou o autostart) faz o backup **uma vez a cada 24h**,
+- o `npm run dev` (e portanto o autostart) faz o backup **uma vez a cada 24h**,
   com o app rodando normalmente;
 - o arquivo é cifrado com **AES-256-GCM** usando uma chave derivada da sua senha.
   Na nuvem só existe o arquivo cifrado: sem a senha, ninguém o abre (nem o Google);
 - são mantidos os **30 backups mais recentes** (`PROJETO41_BACKUP_KEEP`);
-- se a pasta não estiver acessível (Drive fechado ou deslogado), o supervisor
+- se a pasta não estiver acessível (Drive fechado ou deslogado), o app
   tenta de novo em 1 hora e registra o motivo em `data/projeto41.log`.
 
 ### Configurar (uma vez)
@@ -305,13 +261,9 @@ Se aparecer `Restaurado em ...`, a senha e o arquivo estão certos. Apague
 **7. Confirme que subiu para a nuvem:** abra <https://drive.google.com>, entre
 em "Meu Drive" › `Projeto41` e veja se o arquivo `.sqlite.enc` está lá.
 
-**8. Deixe automático:** o backup diário é feito pelo supervisor. Se ele já
-estava rodando antes de você configurar o `.env`, reinicie-o:
-
-```bash
-npm run serve -- --stop
-npm run serve            # ou reinicie o computador, se o autostart estiver ligado
-```
+**8. Deixe automático:** o backup diário é feito pelo `npm run dev`. Se ele já
+estava rodando antes de você configurar o `.env`, reinicie-o (ou reinicie o
+computador, se o autostart estiver ligado).
 
 ### Comandos
 
@@ -336,15 +288,14 @@ npm run serve            # ou reinicie o computador, se o autostart estiver liga
    ```
 
 5. Se já existir um banco (`data/projeto41.sqlite`), o comando recusa
-   sobrescrever. Pare o app e repita com `--force`; o banco atual é guardado em
+   sobrescrever. Pare o app (encerre o app (Ctrl+C no terminal; se ele subiu pelo autostart, saia da sessão do Windows ou finalize os processos `node.exe` no Gerenciador de Tarefas)) e repita com `--force`; o banco atual é guardado em
    `backups/` antes de ser substituído:
 
    ```bash
-   npm run serve -- --stop
    npm run backup -- --restore "<arquivo>.sqlite.enc" --force
    ```
 
-6. Suba o app (`npm run serve`), confira os dados e refaça o passo 3 de
+6. Suba o app (`npm run dev`), confira os dados e refaça o passo 3 de
    [Configurar](#configurar-uma-vez) nesse computador para os backups continuarem.
 
 ### Problemas comuns
@@ -355,7 +306,7 @@ npm run serve            # ou reinicie o computador, se o autostart estiver liga
 | `pasta de backup inacessível (...): o Google Drive está aberto?` | Abra o Google Drive e entre na conta. Confira se o caminho está certo ("Meu Drive" × "My Drive"). |
 | `Senha errada ou arquivo corrompido` | A senha não é a usada naquele backup. Trocar a senha vale só para os backups novos: os antigos continuam com a senha antiga. |
 | `... já existe. Pare o app ... com --force` | Veja o passo 5 de restauração. |
-| O backup diário não aparece | Rode `npm run backup -- --status` e procure `backup falhou` em `data/projeto41.log`. |
+| O backup diário não aparece | Rode `npm run backup -- --status` e procure as linhas `[backup]` em `data/projeto41.log`. |
 
 ## Modo demonstração
 
@@ -371,7 +322,6 @@ sem consultar provedores externos.
 ## Desenvolvimento
 
 ```bash
-npm run serve -- --stop  # se o autostart estiver ligado: libera a porta 3001
 npm run dev        # API + frontend com hot reload
 npm test           # testes (Vitest)
 npm run typecheck  # checagem de tipos
