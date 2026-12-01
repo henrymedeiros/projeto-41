@@ -19,10 +19,10 @@ describe("windowsCommand", () => {
         nodePath: "C:\\Program Files\\nodejs\\node.exe",
         root: "C:\\Users\\me\\coding projects\\projeto-41"
       })
-    ).toBe('"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\me\\coding projects\\projeto-41\\scripts\\supervisor.mjs"');
+    ).toBe('"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\me\\coding projects\\projeto-41\\scripts\\dev.mjs"');
   });
 
-  it("runs the supervisor inside the WSL distro", () => {
+  it("runs the dev server inside the WSL distro", () => {
     expect(
       windowsCommand({
         target: "wsl",
@@ -30,23 +30,23 @@ describe("windowsCommand", () => {
         root: "/home/me/projeto-41",
         distro: "Ubuntu"
       })
-    ).toBe('wsl.exe -d Ubuntu --cd "/home/me/projeto-41" "/home/me/.nvm/versions/node/v22/bin/node" scripts/supervisor.mjs');
+    ).toBe('wsl.exe -d Ubuntu --cd "/home/me/projeto-41" "/home/me/.nvm/versions/node/v22/bin/node" scripts/dev.mjs');
   });
 });
 
 describe("service definitions", () => {
   const options = { nodePath: "/usr/bin/node", root: "/srv/projeto 41" };
 
-  it("systemd unit restarts the supervisor and starts with the session", () => {
+  it("systemd unit restarts the dev server and starts with the session", () => {
     const unit = systemdUnit(options);
-    expect(unit).toContain('ExecStart="/usr/bin/node" "/srv/projeto 41/scripts/supervisor.mjs"');
+    expect(unit).toContain('ExecStart="/usr/bin/node" "/srv/projeto 41/scripts/dev.mjs"');
     expect(unit).toContain("Restart=always");
     expect(unit).toContain("WantedBy=default.target");
   });
 
-  it("launchd plist keeps the supervisor alive", () => {
+  it("launchd plist keeps the dev server alive", () => {
     const plist = launchdPlist(options);
-    expect(plist).toContain("<string>/srv/projeto 41/scripts/supervisor.mjs</string>");
+    expect(plist).toContain("<string>/srv/projeto 41/scripts/dev.mjs</string>");
     expect(plist).toContain("<key>KeepAlive</key><true/>");
   });
 });
