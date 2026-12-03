@@ -14,6 +14,9 @@ Os dados ficam num banco SQLite local e **nunca** são versionados.
 Destaques recentes — histórico completo e versões em
 [`CHANGELOG.md`](CHANGELOG.md).
 
+- Um jeito só de rodar: `npm run dev`, que o autostart sobe sozinho no login,
+  sobre o banco real e com backup diário (veja
+  [Como o projeto roda](#como-o-projeto-roda)).
 - Rendimento dos ativos na Renda mensal: APY do staking na cripto e dividend
   yield na B3, editados direto na tabela da carteira.
 - Página de Alocação com gráfico de rosca da meta ao lado dos controles,
@@ -32,7 +35,7 @@ Destaques recentes — histórico completo e versões em
 - Node.js 22.13+ e npm 10+
 - Funciona em Linux, macOS, Windows e WSL
 
-## Instalação para desenvolvimento
+## Instalação
 
 ```bash
 git clone <url-do-seu-repositorio> projeto-41
@@ -44,30 +47,66 @@ npm run dev
 
 No PowerShell, use `Copy-Item .env.example .env` no lugar de `cp`.
 
-Abra **http://127.0.0.1:5173**. A API sobe em `http://127.0.0.1:3001`.
+Abra **http://127.0.0.1:5173**. Na primeira execução o banco
+(`data/projeto41.sqlite`) é criado sem dados financeiros e com metas de alocação
+genéricas, que podem ser ajustadas pela interface. Não é preciso ter ou importar
+uma planilha.
 
-É o único jeito de rodar no dia a dia: API e frontend recarregam sozinhos a cada
-mudança no código, sobre o banco real (`DATABASE_URL` do `.env`). Se já houver
-uma instância no ar (por exemplo, a do autostart), `npm run dev` só avisa e sai.
-Use `npm run dev -- --open` para abrir o navegador. A saída também vai para
-`data/projeto41.log`.
+## Como o projeto roda
 
-Na primeira execução o banco (`data/projeto41.sqlite`) é criado sem dados
-financeiros e com metas de alocação genéricas, que podem ser ajustadas pela
-interface. Não é preciso ter ou importar uma planilha.
+No dia a dia existe um jeito só de rodar, o `npm run dev`
+([`scripts/dev.mjs`](scripts/dev.mjs)). O [autostart](#iniciar-junto-com-o-sistema)
+sobe esse mesmo comando.
 
-## Execução de produção
+| Parte | Endereço | O que faz |
+| --- | --- | --- |
+| Frontend (Vite) | **http://127.0.0.1:5173** | É o que você abre no navegador; repassa `/api` para a API |
+| API (Fastify, `tsx watch`) | `http://127.0.0.1:3001` | Dados, cotações automáticas e snapshots diários |
+| Banco | `data/projeto41.sqlite` | O banco real (`DATABASE_URL` do `.env`) |
 
-Depois de configurar o `.env`:
+- **Recarga automática:** frontend e API recarregam a cada mudança no código, com
+  ou sem commit. Não existe banco separado de testes: o que o código fizer, faz
+  nos seus dados reais. Para experimentar sem risco, use o
+  [modo demonstração](#modo-demonstração).
+- **Uma instância só:** se a porta da API já estiver ocupada, `npm run dev` avisa
+  que o app já está rodando e sai.
+- **Abrir o navegador:** `npm run dev -- --open`.
+- **Log:** a saída vai para o terminal e para `data/projeto41.log` (ao passar de
+  5 MB, o arquivo antigo vira `projeto41.log.old`).
+- **Backup:** feito uma vez por dia, se [configurado](#backup-na-nuvem-criptografado).
+- **Depois de um `git pull` que mude dependências:** pare o app, rode `npm ci` e
+  suba de novo.
+
+### Parar o app
+
+No terminal, `Ctrl+C`. Se ele subiu pelo autostart (sem janela), saia da sessão
+do Windows ou rode no PowerShell:
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+  Where-Object CommandLine -match 'scripts.dev.mjs' |
+  ForEach-Object { taskkill /PID $_.ProcessId /T /F }
+```
+
+No Linux: `systemctl --user stop projeto41`. No macOS:
+`launchctl unload ~/Library/LaunchAgents/com.projeto41.dev.plist`.
+
+Para subir de novo, rode `npm run dev` ou, no Windows com o autostart, abra o
+atalho **Projeto 41** da Área de Trabalho.
+
+## Rodar compilado (opcional)
+
+Não é necessário no dia a dia. Com o app parado (usa a mesma porta `3001`):
 
 ```bash
-npm ci
 npm run build
 npm start
 ```
 
-Abra **http://127.0.0.1:3001**. Nesse modo a própria API entrega o frontend
-compilado, então não é necessário manter o Vite em execução.
+Abra **http://127.0.0.1:3001**: nesse modo a própria API entrega o frontend
+compilado, sem o Vite. Enquanto existir a pasta `apps/web/dist`, a porta `3001`
+também serve esse build durante o `npm run dev`; como ele pode estar
+desatualizado, use a `5173`.
 
 Este projeto não possui autenticação e foi feito para uso local. Não exponha a
 porta diretamente na internet.
@@ -90,9 +129,8 @@ npm run autostart -- --remove  # desinstala (a instância aberta segue até o lo
 
 ### Dia a dia com o autostart ligado
 
-O autostart sobe o mesmo `npm run dev`. Como ele recarrega a cada mudança, basta
-editar o código e conferir em http://127.0.0.1:5173: não é preciso parar nem
-religar nada. Para ver os logs, abra `data/projeto41.log`.
+Basta editar o código e conferir em http://127.0.0.1:5173: não é preciso parar
+nem religar nada. Para ver os logs, abra `data/projeto41.log`.
 
 **Mudou o projeto de pasta? Rode `npm run autostart` de novo.** O autostart
 guarda o caminho completo do projeto (e, no WSL, o nome da distribuição). Depois
@@ -275,7 +313,7 @@ computador, se o autostart estiver ligado).
 
 ### Restaurar num computador novo (ou depois de perder o banco)
 
-1. Instale o Node e o projeto (veja [Instalação](#instalação-para-desenvolvimento))
+1. Instale o Node e o projeto (veja [Instalação](#instalação))
    e rode `npm ci`.
 2. Instale o Google Drive para computador, entre na mesma conta e espere a pasta
    `Projeto41` sincronizar.
@@ -288,8 +326,8 @@ computador, se o autostart estiver ligado).
    ```
 
 5. Se já existir um banco (`data/projeto41.sqlite`), o comando recusa
-   sobrescrever. Pare o app (encerre o app (Ctrl+C no terminal; se ele subiu pelo autostart, saia da sessão do Windows ou finalize os processos `node.exe` no Gerenciador de Tarefas)) e repita com `--force`; o banco atual é guardado em
-   `backups/` antes de ser substituído:
+   sobrescrever. [Pare o app](#parar-o-app) e repita com `--force`; o banco atual é
+   guardado em `backups/` antes de ser substituído:
 
    ```bash
    npm run backup -- --restore "<arquivo>.sqlite.enc" --force
